@@ -67,6 +67,14 @@ class RecordsChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit
         }
     }
 
+    /**
+     * Tell everyone who may see `$resource`'s list (a permission: `view users`), that it changed.
+     */
+    public static function tellWhoCan(string $permission, string $resource, ?string $id = null): void
+    {
+        self::tell($resource, User::permission($permission)->where('status', 'Active')->pluck('id'), id: $id);
+    }
+
     /** @return array<int, PrivateChannel> */
     public function broadcastOn(): array
     {

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\PhotoSource;
-use App\Events\UserEvent;
+use App\Events\RecordsChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -122,7 +122,7 @@ class UserController extends Controller
             'snapshot' => $this->buildModelSnapshot($user),
         ], $user);
 
-        broadcast(new UserEvent('created', user: $user))->toOthers();
+        RecordsChanged::tellWhoCan('view users', RecordsChanged::USERS, $user->id);
         $mailer->welcome($user, $plainPassword);
 
         return response()->json(['message' => 'Account created. Sign-in details were emailed.', 'data' => new UserResource($user)], 201);
@@ -179,7 +179,7 @@ class UserController extends Controller
 
         $this->logActivity('user_updated', "User '{$user->name}' was updated.", ['changes' => $this->buildChanges($user, $before)], $user);
 
-        broadcast(new UserEvent('updated', user: $user))->toOthers();
+        RecordsChanged::tellWhoCan('view users', RecordsChanged::USERS, $user->id);
         $mailer->updated($user, $passwordChanged);
 
         return response()->json(['message' => 'Account saved.', 'data' => new UserResource($user->load('roles'))]);
@@ -214,7 +214,7 @@ class UserController extends Controller
         $user->delete();
 
         $this->logActivity('user_deleted', "User '{$user->name}' was deleted.", ['snapshot' => $snapshot], $user);
-        broadcast(new UserEvent('deleted', userId: $userId))->toOthers();
+        RecordsChanged::tellWhoCan('view users', RecordsChanged::USERS, $userId);
 
         return response()->json(['message' => 'Account deleted.']);
     }
@@ -231,7 +231,7 @@ class UserController extends Controller
         $count = $this->deleteManyOrFail($users, 'user_bulk_deleted', count($ids).' account(s) deleted.', 'User');
 
         foreach ($ids as $id) {
-            broadcast(new UserEvent('deleted', userId: $id))->toOthers();
+            RecordsChanged::tellWhoCan('view users', RecordsChanged::USERS, $id);
         }
 
         return response()->json(['message' => $count === 1 ? 'Account deleted.' : "{$count} accounts deleted."]);

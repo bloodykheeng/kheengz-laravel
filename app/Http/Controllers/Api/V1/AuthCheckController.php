@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\PhotoSource;
-use App\Events\UserEvent;
+use App\Events\RecordsChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -189,7 +189,7 @@ class AuthCheckController extends Controller
             $user,
         );
 
-        broadcast(new UserEvent('updated', user: $user))->toOthers();
+        RecordsChanged::tellWhoCan('view users', RecordsChanged::USERS, $user->id);
 
         $this->sendProfileUpdatedNotifications($user, $passwordChanged);
 
