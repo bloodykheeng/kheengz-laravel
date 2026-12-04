@@ -142,9 +142,8 @@ class CatalogueSeeder extends Seeder
 
             return;
         }
-        $position = 0;
         foreach (self::UNITS as $name => [$plural, $decimals]) {
-            Unit::query()->create(['name' => $name, 'plural' => $plural, 'allows_decimals' => $decimals, 'position' => $position++, 'created_by' => $by?->id, 'updated_by' => $by?->id]);
+            Unit::query()->create(['name' => $name, 'plural' => $plural, 'allows_decimals' => $decimals, 'created_by' => $by?->id, 'updated_by' => $by?->id]);
         }
         $this->command?->info('Units: '.count(self::UNITS).' added.');
     }
@@ -177,7 +176,6 @@ class CatalogueSeeder extends Seeder
         $tree = app(CategoryTree::class);
         $count = 0;
         $add = function (array $nodes, ?string $parentId) use (&$add, $tree, $by, $attributes, &$count) {
-            $position = 0;
             foreach ($nodes as $key => $node) {
                 [$name, $icon, $own, $children] = is_int($key) ? [$node, null, [], []] : [$key, ...$node];
                 $category = Category::query()->create([
@@ -185,7 +183,6 @@ class CatalogueSeeder extends Seeder
                     'name' => $name,
                     'slug' => $tree->uniqueSlug($name, $parentId, null),
                     'icon' => $icon,
-                    'position' => $position++,
                     'created_by' => $by?->id,
                     'updated_by' => $by?->id,
                 ]);

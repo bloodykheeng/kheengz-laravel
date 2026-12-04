@@ -37,20 +37,20 @@ class UnitController extends Controller
         if ($request->has('page')) {
             return UnitResource::collection(QueryBuilder::for(Unit::query())
                 ->allowedFilters(AllowedFilter::callback('search', fn ($q, $value) => $q->where(fn ($w) => $w->where('name', 'like', "%{$value}%")->orWhere('plural', 'like', "%{$value}%"))))
-                ->allowedSorts('name', 'position', 'created_at')
-                ->defaultSort('position')
+                ->allowedSorts('name', 'sort_order', 'created_at')
+                ->defaultSort('sort_order', 'name')
                 ->paginate(PerPage::from($request))
                 ->appends($request->query()));
         }
 
         $request->validate(['shop_type' => ['sometimes', Rule::enum(ShopType::class)]]);
         $units = Unit::query()->when($request->boolean('active'), fn ($q) => $q->where('is_active', true))
-            ->orderBy('position')->orderBy('name')->get();
+            ->orderBy('sort_order')->orderBy('name')->get();
 
         if ($request->filled('shop_type')) {
             $suggested = ShopType::from($request->string('shop_type')->value())->suggestedUnits();
             $units->each(fn (Unit $u) => $u->setAttribute('suggested', in_array($u->name, $suggested, true)));
-            $units = $units->sortBy(fn (Unit $u) => [! $u->getAttribute('suggested'), array_search($u->name, $suggested, true), $u->position])->values();
+            $units = $units->sortBy(fn (Unit $u) => [! $u->getAttribute('suggested'), array_search($u->name, $suggested, true), $u->sort_order])->values();
         }
 
         return UnitResource::collection($units);
@@ -62,7 +62,6 @@ class UnitController extends Controller
         $by = $request->user()->id;
         $unit = Unit::query()->create([
             ...$validated,
-            'position' => $validated['position'] ?? (int) Unit::query()->max('position') + 1,
             'created_by' => $by,
             'updated_by' => $by,
         ]);
@@ -82,6 +81,16 @@ class UnitController extends Controller
         $this->logActivity('unit_updated', "Unit {$unit->name} updated.", ['changes' => $this->buildChanges($unit, $before)], $unit);
 
         return response()->json(['message' => 'Saved.', 'data' => new UnitResource($unit)]);
+    }
+
+    /** One place up or down in lists and pickers (HasSortOrder). */
+    public function move(Request $request, Unit $unit): JsonResponse
+    {
+        $direction = $request->validate(['direction' => ['required', Rule::in(['up', 'down'])]])['direction'];
+        $unit->moveInOrder($direction);
+        $this->logActivity('unit_moved', "Unit {$unit->name} moved {$direction} in the order.", ['direction' => $direction], $unit);
+
+        return response()->json(['message' => 'Order saved.']);
     }
 
     /** Ticked units, all or none: if products are sold by any of them, nothing is deleted. */
@@ -123,7 +132,6 @@ class UnitController extends Controller
             'name' => [$required, 'string', 'min:1', 'max:30', Rule::unique('units', 'name')->ignore($unit?->id)],
             'plural' => [$required, 'string', 'min:1', 'max:30'],
             'allows_decimals' => ['sometimes', 'boolean'],
-            'position' => ['sometimes', 'integer', 'min:0', 'max:10000'],
             'is_active' => ['sometimes', 'boolean'],
         ], ['name.unique' => 'That unit is already on the list.']);
     }

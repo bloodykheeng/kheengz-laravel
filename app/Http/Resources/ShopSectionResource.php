@@ -18,7 +18,7 @@ class ShopSectionResource extends JsonResource
             'name' => $this->name,
             'slug' => $this->slug,
             'photo_url' => $this->photoUrl(),
-            'position' => $this->position,
+            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'products_count' => $this->whenCounted('products'),
             'created_at' => $this->created_at,

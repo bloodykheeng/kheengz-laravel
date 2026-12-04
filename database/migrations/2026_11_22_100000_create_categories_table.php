@@ -20,7 +20,8 @@ return new class extends Migration
             // For marketplace links: /c/basins. Unique across the tree, so a link never needs the path.
             $table->string('slug', 100)->unique();
             $table->string('icon', 40)->nullable();                // a PrimeIcons name: pi-box
-            $table->unsignedSmallInteger('position')->default(0);  // order among its siblings
+            // Its place among its siblings, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
+            $table->unsignedInteger('sort_order')->default(0);
             // Off: vendors can no longer choose it; products already in it keep it until moved.
             $table->boolean('is_active')->default(true);
 
@@ -29,7 +30,7 @@ return new class extends Migration
             $table->ulid('updated_by')->nullable();
 
             $table->unique(['parent_id', 'name']);
-            $table->index(['parent_id', 'position']);
+            $table->index(['parent_id', 'sort_order']);
 
             $table->foreign('parent_id')->references('id')->on('categories')->onDelete('restrict');
 

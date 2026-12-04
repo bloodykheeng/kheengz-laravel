@@ -24,7 +24,7 @@ class CategoryResource extends JsonResource
             'name' => $this->name,
             'slug' => $this->slug,
             'icon' => $this->icon,
-            'position' => $this->position,
+            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             // Worked out for a whole tree at once by withLineage(); one at a time otherwise.
             'depth' => $this->getAttribute('tree_depth') ?? $this->depth(),

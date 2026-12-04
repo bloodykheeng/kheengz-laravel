@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Models\Concerns\HasSortOrder;
 use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -21,14 +22,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $slug
  * @property string|null $icon
- * @property int $position
+ * @property int $sort_order
  * @property bool $is_active
  * @property-read Category|null $parent
  */
 class Category extends Model implements HasSnapshotSchema
 {
     /** @use HasFactory<CategoryFactory> */
-    use HasFactory, HasUlids;
+    use HasFactory, HasSortOrder, HasUlids;
 
     /** Household > Kitchen > Basins > Round basins at most: deeper trees only make buyers dig. */
     public const MAX_DEPTH = 4;
@@ -38,7 +39,7 @@ class Category extends Model implements HasSnapshotSchema
         'name',
         'slug',
         'icon',
-        'position',
+        'sort_order',
         'is_active',
         'created_by',
         'updated_by',
@@ -47,7 +48,7 @@ class Category extends Model implements HasSnapshotSchema
     protected function casts(): array
     {
         return [
-            'position' => 'integer',
+            'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -60,7 +61,7 @@ class Category extends Model implements HasSnapshotSchema
             'parent_id' => ['label' => 'Inside', 'type' => 'relation', 'resolve' => fn ($id) => self::query()->whereKey($id)->value('name')],
             'slug' => ['label' => 'Address name', 'type' => 'string'],
             'icon' => ['label' => 'Icon', 'type' => 'string'],
-            'position' => ['label' => 'Position', 'type' => 'number'],
+            'sort_order' => ['label' => 'Order', 'type' => 'number'],
             'is_active' => ['label' => 'On', 'type' => 'boolean'],
             'attributes' => [
                 'label' => 'Attributes',
@@ -74,6 +75,12 @@ class Category extends Model implements HasSnapshotSchema
                 ],
             ],
         ];
+    }
+
+    /** Ordered among its siblings: the categories with the same parent. */
+    public function sortParentColumn(): ?string
+    {
+        return 'parent_id';
     }
 
     /**
@@ -157,7 +164,7 @@ class Category extends Model implements HasSnapshotSchema
     /** @return HasMany<Category, $this> */
     public function children(): HasMany
     {
-        return $this->hasMany(self::class, 'parent_id')->orderBy('position')->orderBy('name');
+        return $this->hasMany(self::class, 'parent_id')->orderBy('sort_order')->orderBy('name');
     }
 
     /** @return BelongsToMany<ProductAttribute, $this> */

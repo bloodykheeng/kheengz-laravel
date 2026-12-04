@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Models\Concerns\HasSortOrder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -14,18 +15,18 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string $plural
  * @property bool $allows_decimals
- * @property int $position
+ * @property int $sort_order
  * @property bool $is_active
  */
 class Unit extends Model implements HasSnapshotSchema
 {
-    use HasUlids;
+    use HasSortOrder, HasUlids;
 
     protected $fillable = [
         'name',
         'plural',
         'allows_decimals',
-        'position',
+        'sort_order',
         'is_active',
         'created_by',
         'updated_by',
@@ -35,7 +36,7 @@ class Unit extends Model implements HasSnapshotSchema
     {
         return [
             'allows_decimals' => 'boolean',
-            'position' => 'integer',
+            'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -47,7 +48,7 @@ class Unit extends Model implements HasSnapshotSchema
             'name' => ['label' => 'Name', 'type' => 'string'],
             'plural' => ['label' => 'Plural', 'type' => 'string'],
             'allows_decimals' => ['label' => 'Takes decimals', 'type' => 'boolean'],
-            'position' => ['label' => 'Position', 'type' => 'number'],
+            'sort_order' => ['label' => 'Order', 'type' => 'number'],
             'is_active' => ['label' => 'On', 'type' => 'boolean'],
         ];
     }

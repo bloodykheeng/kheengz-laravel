@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Models\Concerns\HasSortOrder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,13 +18,13 @@ use Illuminate\Support\Facades\Storage;
  * @property string $name
  * @property string $slug
  * @property string|null $photo_path
- * @property int $position
+ * @property int $sort_order
  * @property bool $is_active
  * @property-read Shop $shop
  */
 class ShopSection extends Model implements HasSnapshotSchema
 {
-    use HasUlids;
+    use HasSortOrder, HasUlids;
 
     /** Etsy allows 20; a menu longer than this stops helping buyers. */
     public const MAX_PER_SHOP = 30;
@@ -33,7 +34,7 @@ class ShopSection extends Model implements HasSnapshotSchema
         'name',
         'slug',
         'photo_path',
-        'position',
+        'sort_order',
         'is_active',
         'created_by',
         'updated_by',
@@ -42,9 +43,15 @@ class ShopSection extends Model implements HasSnapshotSchema
     protected function casts(): array
     {
         return [
-            'position' => 'integer',
+            'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** Ordered within its shop. */
+    public function sortParentColumn(): ?string
+    {
+        return 'shop_id';
     }
 
     /** The photo goes with the row. */
@@ -64,7 +71,7 @@ class ShopSection extends Model implements HasSnapshotSchema
             'name' => ['label' => 'Name', 'type' => 'string'],
             'slug' => ['label' => 'Address name', 'type' => 'string'],
             'photo_path' => ['label' => 'Photo', 'type' => 'file'],
-            'position' => ['label' => 'Position', 'type' => 'number'],
+            'sort_order' => ['label' => 'Order', 'type' => 'number'],
             'is_active' => ['label' => 'On', 'type' => 'boolean'],
             'shop_id' => ['hidden' => true],
         ];

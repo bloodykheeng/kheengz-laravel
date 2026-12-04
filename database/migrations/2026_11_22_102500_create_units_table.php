@@ -17,7 +17,8 @@ return new class extends Migration
             $table->string('name', 30)->unique();                  // piece, kg
             $table->string('plural', 30);                          // pieces, kg
             $table->boolean('allows_decimals')->default(false);    // 1.5 kg yes, 1.5 pieces no
-            $table->unsignedSmallInteger('position')->default(0);
+            // Its place in lists and pickers, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
+            $table->unsignedInteger('sort_order')->default(0)->index();
             $table->boolean('is_active')->default(true);
 
             $table->timestamps();

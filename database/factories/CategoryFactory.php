@@ -19,7 +19,6 @@ class CategoryFactory extends Factory
             'parent_id' => null,
             'name' => $name,
             'slug' => Str::slug($name).'-'.Str::lower(Str::random(4)),
-            'position' => 0,
             'is_active' => true,
         ];
     }

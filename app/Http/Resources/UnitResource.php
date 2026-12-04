@@ -17,7 +17,7 @@ class UnitResource extends JsonResource
             'name' => $this->name,
             'plural' => $this->plural,
             'allows_decimals' => $this->allows_decimals,
-            'position' => $this->position,
+            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

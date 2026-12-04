@@ -167,7 +167,7 @@ class Shop extends Model implements HasSnapshotSchema
     /** @return HasMany<ShopSection, $this> */
     public function sections(): HasMany
     {
-        return $this->hasMany(ShopSection::class)->orderBy('position')->orderBy('name');
+        return $this->hasMany(ShopSection::class)->orderBy('sort_order')->orderBy('name');
     }
 
     /** @return HasMany<Product, $this> */

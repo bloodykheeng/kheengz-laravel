@@ -18,7 +18,8 @@ return new class extends Migration
             $table->string('name', 60);
             $table->string('slug', 80);                            // homenest.kheengz.com/s/back-to-school
             $table->string('photo_path')->nullable();              // public disk, WebP
-            $table->unsignedSmallInteger('position')->default(0);
+            // Its place in the shop's menu, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
+            $table->unsignedInteger('sort_order')->default(0);
             $table->boolean('is_active')->default(true);
 
             $table->timestamps();
@@ -27,6 +28,7 @@ return new class extends Migration
 
             $table->unique(['shop_id', 'slug']);
             $table->unique(['shop_id', 'name']);
+            $table->index(['shop_id', 'sort_order']);
 
             $table->foreign('shop_id')->references('id')->on('shops')->onDelete('restrict');
 

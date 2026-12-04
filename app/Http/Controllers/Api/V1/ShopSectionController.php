@@ -15,6 +15,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -41,7 +42,6 @@ class ShopSectionController extends Controller
             'name' => $validated['name'],
             'slug' => $this->uniqueSlug($shop, $validated['name'], null),
             'is_active' => $validated['is_active'] ?? true,
-            'position' => (int) $shop->sections()->max('position') + 1,
             'created_by' => $by,
             'updated_by' => $by,
         ]);
@@ -87,21 +87,12 @@ class ShopSectionController extends Controller
         return response()->json(['message' => "{$section->name} removed. Its products are still in the shop."]);
     }
 
-    /** The menu order: every section id of the shop, first to last. */
-    public function reorder(Request $request, Shop $shop): JsonResponse
+    /** One place up or down in the shop's menu (HasSortOrder). */
+    public function move(Request $request, Shop $shop, ShopSection $section): JsonResponse
     {
-        $ids = $request->validate([
-            'ids' => ['required', 'array'],
-            'ids.*' => ['string', 'distinct'],
-        ])['ids'];
-
-        $own = $shop->sections()->pluck('id')->all();
-        if (count($ids) !== count($own) || array_diff($ids, $own) !== []) {
-            throw ValidationException::withMessages(['ids' => ['The sections changed on another screen. Reload and try again.']]);
-        }
-
-        DB::transaction(fn () => collect($ids)->each(fn (string $id, int $position) => ShopSection::query()->whereKey($id)->update(['position' => $position])));
-        $this->logActivity('shop_sections_reordered', "Sections of {$shop->name} put in a new order.", ['order' => $shop->sections()->pluck('name')->all()], $shop);
+        $direction = $request->validate(['direction' => ['required', Rule::in(['up', 'down'])]])['direction'];
+        $section->moveInOrder($direction);
+        $this->logActivity('shop_section_moved', "Section {$section->name} of {$shop->name} moved {$direction}.", ['direction' => $direction], $section);
 
         return response()->json(['message' => 'Order saved.', 'data' => ShopSectionResource::collection($shop->sections()->withCount('products')->get())]);
     }

@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 class CategoryTree
 {
     /**
-     * @param  array{name: string, parent_id?: string|null, icon?: string|null, position?: int, is_active?: bool}  $data
+     * @param  array{name: string, parent_id?: string|null, icon?: string|null, is_active?: bool}  $data
      */
     public function create(array $data, User $by): Category
     {
@@ -27,7 +27,6 @@ class CategoryTree
             ...$data,
             'name' => trim($data['name']),
             'slug' => $this->uniqueSlug($data['name'], $parentId, null),
-            'position' => $data['position'] ?? (int) Category::query()->where('parent_id', $parentId)->max('position') + 1,
             'is_active' => $data['is_active'] ?? true,
             'created_by' => $by->id,
             'updated_by' => $by->id,

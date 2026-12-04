@@ -31,7 +31,7 @@ class CategoryController extends Controller
     /** The tree, flat, in menu order. `?active=1` for pickers: only categories that are on, under parents that are on. */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $all = Category::query()->withCount(['products', 'children'])->orderBy('position')->orderBy('name')->get();
+        $all = Category::query()->withCount(['products', 'children'])->orderBy('sort_order')->orderBy('name')->get();
         CategoryResource::withLineage($all);
 
         if ($request->boolean('active')) {
@@ -103,6 +103,16 @@ class CategoryController extends Controller
         return response()->json(['message' => "{$category->name} deleted."]);
     }
 
+    /** One place up or down among its siblings (HasSortOrder): the marketplace menu follows. */
+    public function move(Request $request, Category $category): JsonResponse
+    {
+        $direction = $request->validate(['direction' => ['required', Rule::in(['up', 'down'])]])['direction'];
+        $category->moveInOrder($direction);
+        $this->logActivity('category_moved', "Category {$category->path()} moved {$direction} in the order.", ['direction' => $direction], $category);
+
+        return response()->json(['message' => 'Order saved.']);
+    }
+
     /** Its own attributes, in the order given; children inherit them. */
     public function syncAttributes(Request $request, Category $category): JsonResponse
     {
@@ -137,7 +147,6 @@ class CategoryController extends Controller
             'name' => [$required, 'string', 'min:2', 'max:80'],
             'parent_id' => ['sometimes', 'nullable', 'string', Rule::exists('categories', 'id')],
             'icon' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^pi-[a-z0-9-]+$/'],
-            'position' => ['sometimes', 'integer', 'min:0', 'max:10000'],
             'is_active' => ['sometimes', 'boolean'],
         ], ['icon.regex' => 'Choose an icon from the list.']);
 
@@ -154,7 +163,7 @@ class CategoryController extends Controller
     }
 
     /**
-     * Each category straight after its parent, siblings by position: the order a tree reads in.
+     * Each category straight after its parent, siblings in their chosen order: the order a tree reads in.
      *
      * @param  Collection<int, Category>  $all
      * @return Collection<int, Category>

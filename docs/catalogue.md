@@ -8,7 +8,7 @@ for finding and filtering across shops, and each shop's own **sections**, for it
 
 | | Holds | Code |
 | --- | --- | --- |
-| Category | name, parent, address name (`basins`), icon, position, on or off | `Category`; tree rules in `CategoryTree` |
+| Category | name, parent, address name (`basins`), icon, its order among its siblings (`sort_order`), on or off | `Category`; tree rules in `CategoryTree` |
 | Attribute | what filters are made of: Colour (a list), Capacity (a number in L), Brand (text) | `ProductAttribute`, `AttributeInputType`, `ProductAttributeOption` |
 | Category attribute | which attributes a category's products are described by, in order, required or not | `category_product_attribute` |
 | Category request | a shop asking for a missing category, and the Admin's answer | `CategoryRequest`, `CategoryRequestStatus` |
@@ -56,7 +56,7 @@ email. A request is answered once: a second answer gets a 422 on `status`.
 
 ## Shop sections
 
-Named and ordered by the vendor (`PUT /shops/{id}/sections/order` with every id), at most 30 per shop, a
+Named and ordered by the vendor (Up / Down, `POST /shops/{id}/sections/{section}/move`), at most 30 per shop, a
 name once per shop ignoring case. A section's photo is kept at 480 px. Removing a section only takes its
 products out of it.
 
@@ -120,6 +120,15 @@ rebinding), three redirects, 20 seconds, 20 MB, and the bytes must be an image. 
 `source_url`. `PUT /products/{id}/photos/order` sets the order (the first is the cover);
 `PUT /products/{id}/photos/{photo}` ties a photo to a variant. The last photo of an Active product cannot
 be removed.
+
+## Lists whose order a person chooses
+
+Categories (among their siblings), units and shop sections carry a `sort_order` the people who keep them choose with
+Up / Down (`App\Models\Concerns\HasSortOrder`, from Letshego; coding-notes `laravel/sort-order-move-up-down.md`): a
+new row goes last; `POST {list}/{id}/move` with `direction` up or down renumbers the siblings 1..n under a lock and
+swaps the row with its neighbour across the whole list, so it works on a list shown five at a time. Every read of
+those lists follows that order (the tree, pickers, the Units table, the shop's menu). A record's own child lists
+(attribute choices, a product's options, variants and photos) keep their `position`, set by the form that edits them.
 
 ## Starting catalogue
 

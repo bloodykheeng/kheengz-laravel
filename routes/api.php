@@ -185,12 +185,14 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::put('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
             Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
             Route::put('categories/{category}/attributes', [CategoryController::class, 'syncAttributes'])->name('categories.attributes');
+            Route::post('categories/{category}/move', [CategoryController::class, 'move'])->name('categories.move');
             Route::post('product-attributes', [ProductAttributeController::class, 'store'])->name('product-attributes.store');
             Route::put('product-attributes/{attribute}', [ProductAttributeController::class, 'update'])->name('product-attributes.update');
             Route::delete('product-attributes/{attribute}', [ProductAttributeController::class, 'destroy'])->name('product-attributes.destroy');
             Route::delete('product-attributes', [ProductAttributeController::class, 'bulkDestroy'])->name('product-attributes.bulk-destroy');
             Route::post('units', [UnitController::class, 'store'])->name('units.store');
             Route::put('units/{unit}', [UnitController::class, 'update'])->name('units.update');
+            Route::post('units/{unit}/move', [UnitController::class, 'move'])->name('units.move');
             Route::delete('units/{unit}', [UnitController::class, 'destroy'])->name('units.destroy');
             Route::delete('units', [UnitController::class, 'bulkDestroy'])->name('units.bulk-destroy');
             Route::post('category-requests/{categoryRequest}/add', [CategoryRequestController::class, 'add'])->name('category-requests.add');
@@ -204,9 +206,9 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::get('shops/{shop}/sections', [ShopSectionController::class, 'index'])->middleware('can:view,shop')->name('shop-sections.index');
         Route::middleware('can:manageCatalogue,shop')->scopeBindings()->group(function () {
             Route::post('shops/{shop}/sections', [ShopSectionController::class, 'store'])->name('shop-sections.store');
-            Route::put('shops/{shop}/sections/order', [ShopSectionController::class, 'reorder'])->name('shop-sections.reorder');
             Route::put('shops/{shop}/sections/{section}', [ShopSectionController::class, 'update'])->name('shop-sections.update');
             Route::delete('shops/{shop}/sections/{section}', [ShopSectionController::class, 'destroy'])->name('shop-sections.destroy');
+            Route::post('shops/{shop}/sections/{section}/move', [ShopSectionController::class, 'move'])->name('shop-sections.move');
             Route::post('shops/{shop}/products', [ProductController::class, 'store'])->name('products.store');
         });
         Route::get('shops/{shop}/products', [ProductController::class, 'index'])->middleware('can:view,shop')->name('products.index');

@@ -23,9 +23,11 @@ it('adds, renames, orders and removes sections, keeping the products', function 
     $this->postJson("/api/v1/shops/{$shop->id}/sections", ['name' => 'back to school'])->assertUnprocessable()->assertJsonValidationErrors('name');
     $this->putJson("/api/v1/shops/{$shop->id}/sections/{$school['id']}", ['name' => 'School term'])->assertOk()->assertJsonPath('data.slug', 'school-term');
 
-    $this->putJson("/api/v1/shops/{$shop->id}/sections/order", ['ids' => [$wedding['id'], $school['id']]])->assertOk()
+    // New sections go last; Up / Down moves one among its shop's sections.
+    $this->getJson("/api/v1/shops/{$shop->id}/sections")->assertJsonPath('data.*.name', ['School term', 'Wedding sets']);
+    $this->postJson("/api/v1/shops/{$shop->id}/sections/{$wedding['id']}/move", ['direction' => 'up'])->assertOk()
         ->assertJsonPath('data.*.name', ['Wedding sets', 'School term']);
-    $this->putJson("/api/v1/shops/{$shop->id}/sections/order", ['ids' => [$wedding['id']]])->assertUnprocessable();
+    $this->postJson("/api/v1/shops/{$shop->id}/sections/{$wedding['id']}/move", ['direction' => 'sideways'])->assertUnprocessable();
 
     $product = Product::factory()->create(['shop_id' => $shop->id, 'category_id' => Category::factory()->create()->id]);
     $product->sections()->attach($school['id']);
