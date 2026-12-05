@@ -5,15 +5,17 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\ProductCatalogue;
+use App\Services\ShopHomepage;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Removes the throwaway accounts the browser suite creates (`e2e-…@example.com`), and the vendors
  * that only they run (with their shops and everything in them, payout destinations, papers and
- * memberships), so Users and Vendors are not cluttered by test runs. Playwright's global teardown
+ * memberships, homepage blocks, logos and banners), so Users and Vendors are not cluttered by test runs. Playwright's global teardown
  * runs it after every suite (kheengz-nextjs/e2e/global-teardown.ts).
  * Never in production: there it refuses and deletes nothing.
  */
@@ -23,7 +25,7 @@ class CleanupE2eAccounts extends Command
 {
     public const PATTERN = 'e2e-%@example.com';
 
-    public function handle(ProductCatalogue $catalogue): int
+    public function handle(ProductCatalogue $catalogue, ShopHomepage $homepage): int
     {
         if (app()->isProduction()) {
             $this->error('Refused: e2e:cleanup never runs in production.');
@@ -41,15 +43,17 @@ class CleanupE2eAccounts extends Command
             ->with(['shops', 'documents'])
             ->get();
 
-        DB::transaction(function () use ($users, $vendors, $catalogue) {
+        DB::transaction(function () use ($users, $vendors, $catalogue, $homepage) {
             foreach ($vendors as $vendor) {
                 foreach ($vendor->shops as $shop) {
+                    $shop->homeSections()->get()->each(fn ($block) => $homepage->delete($block)); // with their pictures
                     $shop->products()->get()->each(fn ($product) => $catalogue->delete($product));
                     $shop->sections()->get()->each->delete(); // each, so the photos go too
                     $shop->categoryRequests()->delete();
                     $shop->staff()->detach();
                     $shop->locations()->delete();
                     $shop->reviews()->delete();
+                    Storage::disk('public')->delete(array_filter([$shop->logo_path, $shop->banner_path]));
                     $shop->delete();
                 }
                 $vendor->payoutDestinations()->delete();

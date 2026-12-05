@@ -42,7 +42,7 @@ class ShopHomeSectionController extends Controller
         return response()->json(['message' => "{$block->kind->value} block added.", 'data' => $this->blocks($shop)], 201);
     }
 
-    /** The whole block, as its form holds it. Sent as multipart (POST with `_method=PUT`) when an image comes with it. */
+    /** Only what changes (a field left out keeps its value). Sent as multipart (POST with `_method=PUT`) when an image comes with it. */
     public function update(Request $request, Shop $shop, ShopHomeSection $homeSection): JsonResponse
     {
         $before = $this->captureOriginal($homeSection);

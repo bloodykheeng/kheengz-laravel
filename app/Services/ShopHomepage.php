@@ -39,8 +39,9 @@ class ShopHomepage
     }
 
     /**
-     * Make or change one block. `$data` is validated by ShopHomeSectionController::rules(); what depends on the kind
-     * (a Products row's source, a promo's title, the questions) is checked here.
+     * Make or change one block. `$data` is validated by ShopHomeSectionController::validated(); what depends on the
+     * kind (a Products row's source, a promo's title, the questions) is checked here. A change sends only what
+     * changes: a field left out keeps its value (turning a block off sends only `is_active`).
      *
      * @param  array<string, mixed>  $data
      */
@@ -51,16 +52,19 @@ class ShopHomepage
 
         return DB::transaction(function () use ($shop, $section, $kind, $data, $image, $removeImage, $by) {
             $section ??= new ShopHomeSection(['shop_id' => $shop->id, 'kind' => $kind, 'created_by' => $by->id]);
+            $value = fn (string $key, mixed $current) => array_key_exists($key, $data) ? $data[$key] : $current;
+            $text = fn (string $key, ?string $current) => array_key_exists($key, $data) ? (trim((string) $data[$key]) ?: null) : $current;
+
             $section->fill([
-                'title' => array_key_exists('title', $data) ? (trim((string) $data['title']) ?: null) : $section->title,
-                'body' => array_key_exists('body', $data) ? (trim((string) $data['body']) ?: null) : $section->body,
-                'product_source' => $kind === HomeSectionKind::Products ? ($data['product_source'] ?? $section->product_source->value ?? HomeProductSource::Newest->value) : null,
-                'shop_section_id' => in_array($kind, [HomeSectionKind::Products, HomeSectionKind::PromoBanner], true) ? ($data['shop_section_id'] ?? null) : null,
-                'ends_at' => $kind === HomeSectionKind::PromoBanner ? ($data['ends_at'] ?? null) : null,
-                'is_active' => (bool) ($data['is_active'] ?? $section->is_active ?? true),
+                'title' => $text('title', $section->title),
+                'body' => $text('body', $section->body),
+                'product_source' => $kind === HomeSectionKind::Products ? ($value('product_source', $section->product_source->value ?? null) ?? HomeProductSource::Newest->value) : null,
+                'shop_section_id' => in_array($kind, [HomeSectionKind::Products, HomeSectionKind::PromoBanner], true) ? $value('shop_section_id', $section->shop_section_id) : null,
+                'ends_at' => $kind === HomeSectionKind::PromoBanner ? $value('ends_at', $section->ends_at) : null,
+                'is_active' => (bool) $value('is_active', $section->is_active ?? true),
                 'updated_by' => $by->id,
             ]);
-            if ($section->product_source !== HomeProductSource::Section && $kind === HomeSectionKind::Products) {
+            if ($kind === HomeSectionKind::Products && $section->product_source !== HomeProductSource::Section) {
                 $section->shop_section_id = null;
             }
             $section->save();
@@ -82,12 +86,15 @@ class ShopHomepage
 
             // Only a "Chosen" row keeps a list; any other source drops it, so no stale picks wait behind it.
             if ($kind === HomeSectionKind::Products) {
-                $chosen = $section->product_source === HomeProductSource::Chosen ? array_values($data['product_ids'] ?? []) : [];
-                $section->products()->sync(collect($chosen)->mapWithKeys(fn (string $id, int $i) => [$id => ['position' => $i]])->all());
+                if ($section->product_source !== HomeProductSource::Chosen) {
+                    $section->products()->detach();
+                } elseif (array_key_exists('product_ids', $data)) {
+                    $section->products()->sync(collect(array_values($data['product_ids']))->mapWithKeys(fn (string $id, int $i) => [$id => ['position' => $i]])->all());
+                }
             }
-            if ($kind === HomeSectionKind::Questions) {
+            if ($kind === HomeSectionKind::Questions && array_key_exists('items', $data)) {
                 $section->items()->delete();
-                foreach (array_values($data['items'] ?? []) as $i => $item) {
+                foreach (array_values($data['items']) as $i => $item) {
                     $section->items()->create(['question' => trim($item['question']), 'answer' => trim($item['answer']), 'position' => $i]);
                 }
             }
@@ -96,7 +103,11 @@ class ShopHomepage
         });
     }
 
-    /** @param  array<string, mixed>  $data */
+    /**
+     * The kind's rules, on the block as it will be: what is sent, and what it already has for the rest.
+     *
+     * @param  array<string, mixed>  $data
+     */
     private function check(Shop $shop, ?ShopHomeSection $section, HomeSectionKind $kind, array $data): void
     {
         if ($section === null) {
@@ -107,21 +118,24 @@ class ShopHomepage
                 $this->fail('kind', "The page already has a {$kind->value} block.");
             }
         }
+        $will = fn (string $key, mixed $current) => array_key_exists($key, $data) ? $data[$key] : $current;
 
-        $source = $kind === HomeSectionKind::Products ? HomeProductSource::tryFrom((string) ($data['product_source'] ?? $section->product_source->value ?? 'Newest')) : null;
-        if ($source === HomeProductSource::Section && empty($data['shop_section_id'])) {
+        $source = $kind === HomeSectionKind::Products ? HomeProductSource::tryFrom((string) ($will('product_source', $section->product_source->value ?? null) ?? 'Newest')) : null;
+        if ($source === HomeProductSource::Section && empty($will('shop_section_id', $section?->shop_section_id))) {
             $this->fail('shop_section_id', 'Choose the section whose products it shows.');
         }
-        if ($source === HomeProductSource::Chosen && empty($data['product_ids'])) {
+        $hasPicks = array_key_exists('product_ids', $data) ? ! empty($data['product_ids']) : ($section !== null && $section->products()->exists());
+        if ($source === HomeProductSource::Chosen && ! $hasPicks) {
             $this->fail('product_ids', 'Choose the products it shows.');
         }
-        if ($kind === HomeSectionKind::PromoBanner && trim((string) ($data['title'] ?? $section->title ?? '')) === '') {
+        if ($kind === HomeSectionKind::PromoBanner && trim((string) $will('title', $section?->title)) === '') {
             $this->fail('title', 'Say what the promotion is, like "Back to school: 20% off basins".');
         }
-        if ($kind === HomeSectionKind::OurStory && trim((string) ($data['body'] ?? $section->body ?? '')) === '') {
+        if ($kind === HomeSectionKind::OurStory && trim((string) $will('body', $section?->body)) === '') {
             $this->fail('body', 'Tell buyers your story in a few lines.');
         }
-        if ($kind === HomeSectionKind::Questions && empty($data['items']) && ($section === null || $section->items()->doesntExist())) {
+        $hasItems = array_key_exists('items', $data) ? ! empty($data['items']) : ($section !== null && $section->items()->exists());
+        if ($kind === HomeSectionKind::Questions && ! $hasItems) {
             $this->fail('items', 'Add at least one question with its answer.');
         }
     }

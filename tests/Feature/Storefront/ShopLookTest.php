@@ -120,6 +120,29 @@ it('adds, fills, moves and removes homepage blocks by their kind\'s rules', func
     expect(ShopHomeSection::query()->whereKey($chosen)->exists())->toBeFalse();
 });
 
+it('changes only what is sent, so a block can be turned off without its form', function () {
+    [$shop] = signedInShopOwner();
+    $url = "/api/v1/shops/{$shop->id}/home-sections";
+    $mine = Product::factory()->create(['shop_id' => $shop->id]);
+    $endsAt = now()->addDays(3)->startOfMinute();
+
+    $row = $this->postJson($url, ['kind' => 'Products', 'title' => 'Our best', 'product_source' => 'Chosen', 'product_ids' => [$mine->id]])->assertCreated()->json('data.0.id');
+    $promo = $this->postJson($url, ['kind' => 'Promo banner', 'title' => 'Sale', 'ends_at' => $endsAt->toISOString()])->assertCreated()->json('data.1.id');
+    $faq = $this->postJson($url, ['kind' => 'Questions', 'items' => [['question' => 'Do you deliver?', 'answer' => 'Yes.']]])->assertCreated()->json('data.2.id');
+
+    $this->putJson("{$url}/{$row}", ['is_active' => false])->assertOk()
+        ->assertJsonPath('data.0.is_active', false)
+        ->assertJsonPath('data.0.title', 'Our best')
+        ->assertJsonPath('data.0.products.0.id', $mine->id);
+    $this->putJson("{$url}/{$promo}", ['is_active' => false])->assertOk();
+    expect(ShopHomeSection::query()->findOrFail($promo)->ends_at?->equalTo($endsAt))->toBeTrue();
+
+    // Sent empty is not left out: a promo needs its title, Questions their questions, Chosen its products.
+    $this->putJson("{$url}/{$promo}", ['title' => ''])->assertUnprocessable()->assertJsonValidationErrors('title');
+    $this->putJson("{$url}/{$faq}", ['items' => []])->assertUnprocessable()->assertJsonValidationErrors('items');
+    $this->putJson("{$url}/{$row}", ['product_ids' => []])->assertUnprocessable()->assertJsonValidationErrors('product_ids');
+});
+
 it('stops at twelve blocks, and keeps another shop\'s blocks out of reach', function () {
     [$shop, $owner] = signedInShopOwner();
     app(ShopHomepage::class)->ensureDefaults($shop, $owner);

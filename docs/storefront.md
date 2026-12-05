@@ -2,6 +2,7 @@
 
 What buyers see, and how a vendor shapes their shop's look and homepage (workspace decisions D19, D32, D38;
 plan: `docs/plan-shop-identity-and-marketing.md`, `docs/plan-data-model.md` §10 step 4).
+How the web app draws it: `kheengz-nextjs/docs/storefront.md`.
 
 ## On sale: one rule, in one place
 
@@ -85,7 +86,7 @@ but Rejected or Closed, so a shop under review can be dressed); read by whoever 
 | PUT | `shops/{shop}/look` | multipart (POST with `_method=PUT`) when a logo or banner comes with it; `remove_logo`, `remove_banner` |
 | GET | `shops/{shop}/storefront` | the vendor's preview: the shop's page as buyers will see it, open or not |
 | GET, POST | `shops/{shop}/home-sections` | list, add |
-| PUT, DELETE | `shops/{shop}/home-sections/{id}` | the whole block, as its form holds it; image as with the look |
+| PUT, DELETE | `shops/{shop}/home-sections/{id}` | only what changes: a field left out keeps its value (turning a block off sends only `is_active`); image as with the look |
 | POST | `shops/{shop}/home-sections/{id}/move` | `direction`: up or down |
 
 Every change is audited (`shop_look_updated`, `shop_home_section_*`).
