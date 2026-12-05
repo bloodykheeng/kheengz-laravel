@@ -7,7 +7,9 @@
  */
 
 use App\Models\Category;
+use App\Models\Concerns\HasSortOrder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -46,4 +48,19 @@ it('moves a category only among its siblings, and the tree reads in that order',
     $this->postJson("/api/v1/categories/{$garden->id}/move", ['direction' => 'down'])->assertOk();
     $this->getJson('/api/v1/categories')->assertJsonPath('data.3.name', 'Garden');
     expect($kitchen->fresh()->sort_order)->toBe(2);
+});
+
+it('breaks ties only by a column each ordered table has', function () {
+    // SQLite reads an unknown quoted column as a string, so a missing one passes every other test here and fails on
+    // MySQL: each model using HasSortOrder is found and its tie-break column checked against its table.
+    $ordered = collect(glob(app_path('Models/*.php')))
+        ->map(fn (string $file) => 'App\\Models\\'.basename($file, '.php'))
+        ->filter(fn (string $class) => in_array(HasSortOrder::class, class_uses_recursive($class), true));
+
+    expect($ordered)->not->toBeEmpty();
+    foreach ($ordered as $class) {
+        $model = new $class;
+        $name = $model->sortNameColumn();
+        expect($name === null || Schema::hasColumn($model->getTable(), $name))->toBeTrue("{$class} breaks ties by {$name}, which its table lacks");
+    }
 });

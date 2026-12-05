@@ -85,6 +85,12 @@ class ShopHomeSection extends Model implements HasSnapshotSchema
         return 'shop_id';
     }
 
+    /** A block has no name: ties between equal positions fall to the key. */
+    public function sortNameColumn(): ?string
+    {
+        return null;
+    }
+
     /** @return array<string, array<string, mixed>> */
     public static function snapshotSchema(): array
     {
