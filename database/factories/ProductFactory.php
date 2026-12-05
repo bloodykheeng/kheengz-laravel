@@ -30,4 +30,10 @@ class ProductFactory extends Factory
             'status' => ProductStatus::Draft,
         ];
     }
+
+    /** Published and Active: on sale once its shop is selling. */
+    public function onSale(): static
+    {
+        return $this->state(fn () => ['status' => ProductStatus::Active, 'published_at' => now()]);
+    }
 }

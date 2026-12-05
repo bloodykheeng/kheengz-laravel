@@ -18,9 +18,12 @@ use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductPhotoController;
 use App\Http\Controllers\Api\V1\RolesAndPermissionsController;
 use App\Http\Controllers\Api\V1\ShopController;
+use App\Http\Controllers\Api\V1\ShopHomeSectionController;
+use App\Http\Controllers\Api\V1\ShopLookController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\ShopSectionController;
 use App\Http\Controllers\Api\V1\StockController;
+use App\Http\Controllers\Api\V1\StorefrontController;
 use App\Http\Controllers\Api\V1\UnitController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VendorApplicationController;
@@ -49,6 +52,18 @@ Route::prefix('v1')->name('api.')->group(function () {
     });
     // A new code at most every 20 seconds or so per address, so the inbox is not flooded.
     Route::post('auth/email/resend', [EmailVerificationController::class, 'resend'])->middleware('throttle:3,1')->name('auth.email.resend');
+
+    // ── The storefront, for buyers with no account (D38; docs/storefront.md) ─
+    // Read only, and only what is on sale. The Next server caches these pages, so most reads never get here.
+    Route::prefix('public')->name('public.')->middleware('throttle:180,1')->group(function () {
+        Route::get('home', [StorefrontController::class, 'home'])->name('home');
+        Route::get('categories', [StorefrontController::class, 'categories'])->name('categories');
+        Route::get('categories/{slug}/products', [StorefrontController::class, 'category'])->name('categories.products');
+        Route::get('search', [StorefrontController::class, 'search'])->name('search');
+        Route::get('shops/{slug}', [StorefrontController::class, 'shop'])->name('shops.show');
+        Route::get('shops/{slug}/products', [StorefrontController::class, 'shopProducts'])->name('shops.products');
+        Route::get('shops/{slug}/products/{productSlug}', [StorefrontController::class, 'shopProduct'])->name('shops.product');
+    });
 
     // ── Signed in ───────────────────────────────────────────────────────────
     Route::middleware(['auth:sanctum', 'throttle:240,1'])->group(function () {
@@ -211,6 +226,18 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::post('shops/{shop}/sections/{section}/move', [ShopSectionController::class, 'move'])->name('shop-sections.move');
             Route::post('shops/{shop}/products', [ProductController::class, 'store'])->name('products.store');
         });
+        // ── A shop's look and homepage (D19, D38; docs/storefront.md) ───────────
+        Route::get('shops/{shop}/look', [ShopLookController::class, 'show'])->middleware('can:view,shop')->name('shop-look.show');
+        Route::get('shops/{shop}/storefront', [StorefrontController::class, 'preview'])->middleware('can:view,shop')->name('shop-look.preview');
+        Route::get('shops/{shop}/home-sections', [ShopHomeSectionController::class, 'index'])->middleware('can:view,shop')->name('home-sections.index');
+        Route::middleware('can:manageCatalogue,shop')->scopeBindings()->group(function () {
+            Route::put('shops/{shop}/look', [ShopLookController::class, 'update'])->name('shop-look.update');
+            Route::post('shops/{shop}/home-sections', [ShopHomeSectionController::class, 'store'])->name('home-sections.store');
+            Route::put('shops/{shop}/home-sections/{homeSection}', [ShopHomeSectionController::class, 'update'])->name('home-sections.update');
+            Route::delete('shops/{shop}/home-sections/{homeSection}', [ShopHomeSectionController::class, 'destroy'])->name('home-sections.destroy');
+            Route::post('shops/{shop}/home-sections/{homeSection}/move', [ShopHomeSectionController::class, 'move'])->name('home-sections.move');
+        });
+
         Route::get('shops/{shop}/products', [ProductController::class, 'index'])->middleware('can:view,shop')->name('products.index');
         Route::get('products/{product}', [ProductController::class, 'show'])->middleware('can:view,product')->name('products.show');
         Route::middleware('can:update,product')->scopeBindings()->group(function () {
