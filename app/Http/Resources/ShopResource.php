@@ -28,6 +28,7 @@ class ShopResource extends JsonResource
             'commission_bps' => $this->commission_bps,
             'debt_limit_amount' => $this->debt_limit_amount,
             'debt_limit_days' => $this->debt_limit_days,
+            'look' => $this->look(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
 

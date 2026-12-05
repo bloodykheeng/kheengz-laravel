@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Enums\CornerStyle;
+use App\Enums\FontPair;
 use App\Enums\ShopStatus;
 use App\Enums\ShopType;
 use App\Enums\VendorMemberRole;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A shop of a vendor, approved on its own before it sells (D31). docs/vendors-and-shops.md.
@@ -29,6 +32,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $commission_bps
  * @property int|null $debt_limit_amount
  * @property int|null $debt_limit_days
+ * @property string|null $logo_path
+ * @property string|null $banner_path
+ * @property string|null $brand_primary
+ * @property string|null $brand_accent
+ * @property FontPair|null $font_pair
+ * @property CornerStyle|null $corner_style
+ * @property string|null $tagline
  * @property-read Vendor $vendor
  */
 class Shop extends Model implements HasSnapshotSchema
@@ -64,6 +74,13 @@ class Shop extends Model implements HasSnapshotSchema
         'commission_bps',
         'debt_limit_amount',
         'debt_limit_days',
+        'logo_path',
+        'banner_path',
+        'brand_primary',
+        'brand_accent',
+        'font_pair',
+        'corner_style',
+        'tagline',
         'created_by',
         'updated_by',
     ];
@@ -77,6 +94,8 @@ class Shop extends Model implements HasSnapshotSchema
             'commission_bps' => 'integer',
             'debt_limit_amount' => 'integer',
             'debt_limit_days' => 'integer',
+            'font_pair' => FontPair::class,
+            'corner_style' => CornerStyle::class,
         ];
     }
 
@@ -95,13 +114,52 @@ class Shop extends Model implements HasSnapshotSchema
             'commission_bps' => ['label' => 'Commission (basis points)', 'type' => 'number'],
             'debt_limit_amount' => ['label' => 'Debt limit (UGX)', 'type' => 'number'],
             'debt_limit_days' => ['label' => 'Debt limit (days)', 'type' => 'number'],
+            'logo_path' => ['label' => 'Logo', 'type' => 'file'],
+            'banner_path' => ['label' => 'Banner', 'type' => 'file'],
+            'brand_primary' => ['label' => 'Main colour', 'type' => 'string'],
+            'brand_accent' => ['label' => 'Accent colour', 'type' => 'string'],
+            'font_pair' => ['label' => 'Fonts', 'type' => 'string'],
+            'corner_style' => ['label' => 'Corners', 'type' => 'string'],
+            'tagline' => ['label' => 'Tagline', 'type' => 'string'],
         ];
     }
 
     /** Where buyers find it: `homenest.kheengz.com` (config app.shops_domain, D26). */
+    /**
+     * Its look as buyers see it: what the vendor chose, and the shop type's defaults for the rest (D19, D38).
+     *
+     * @return array{primary: string, accent: string, font_pair: string, corner_style: string, logo_url: string|null, banner_url: string|null, tagline: string|null, custom: bool}
+     */
+    public function look(): array
+    {
+        $palette = $this->shop_type->defaultPalette();
+
+        return [
+            'primary' => $this->brand_primary ?? $palette['primary'],
+            'accent' => $this->brand_accent ?? $palette['accent'],
+            'font_pair' => ($this->font_pair ?? FontPair::Modern)->value,
+            'corner_style' => ($this->corner_style ?? CornerStyle::Rounded)->value,
+            'logo_url' => $this->logo_path === null ? null : Storage::disk(ProductPhoto::DISK)->url($this->logo_path),
+            'banner_url' => $this->banner_path === null ? null : Storage::disk(ProductPhoto::DISK)->url($this->banner_path),
+            'tagline' => $this->tagline,
+            'custom' => $this->brand_primary !== null || $this->brand_accent !== null || $this->font_pair !== null || $this->corner_style !== null,
+        ];
+    }
+
     public function address(): string
     {
         return $this->slug.'.'.config('app.shops_domain');
+    }
+
+    /**
+     * Shops selling now (the query twin of isSelling): Active, of an Approved vendor.
+     *
+     * @param  Builder<Shop>  $query
+     * @return Builder<Shop>
+     */
+    public function scopeSelling(Builder $query): Builder
+    {
+        return $query->where('status', ShopStatus::Active)->whereHas('vendor', fn (Builder $v) => $v->where('status', VendorStatus::Approved));
     }
 
     /** Selling now: an Active shop of an Approved vendor. */
@@ -174,6 +232,12 @@ class Shop extends Model implements HasSnapshotSchema
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /** @return HasMany<ShopHomeSection, $this> */
+    public function homeSections(): HasMany
+    {
+        return $this->hasMany(ShopHomeSection::class)->orderBy('sort_order');
     }
 
     /** @return HasMany<CategoryRequest, $this> */

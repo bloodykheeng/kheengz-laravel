@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\Vendor;
 use App\Rules\PhoneNumber;
 use App\Rules\ShopSlug;
+use App\Services\ShopHomepage;
 use App\Services\ShopReviews;
 use App\Support\PerPage;
 use App\Support\Phone;
@@ -35,6 +36,8 @@ use Spatie\QueryBuilder\QueryBuilder;
 class ShopController extends Controller
 {
     use LoggableTrait;
+
+    public function __construct(private readonly ShopHomepage $homepage) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -90,7 +93,7 @@ class ShopController extends Controller
         ], ['location_address.required' => 'Say where the shop is, so riders and buyers can find it.']);
 
         $by = $request->user()->id;
-        $shop = DB::transaction(function () use ($vendor, $validated, $by) {
+        $shop = DB::transaction(function () use ($vendor, $validated, $by, $request) {
             $shop = $vendor->shops()->create([
                 ...collect($validated)->only(['name', 'slug', 'shop_type', 'description', 'phone', 'email'])->all(),
                 'status' => ShopStatus::Draft,
@@ -107,6 +110,7 @@ class ShopController extends Controller
                 'created_by' => $by,
                 'updated_by' => $by,
             ]);
+            $this->homepage->ensureDefaults($shop, $request->user());
 
             return $shop;
         });

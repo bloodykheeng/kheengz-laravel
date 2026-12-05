@@ -33,13 +33,14 @@ class ProductImage
     private const TYPES = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF];
 
     /**
-     * Re-encode and keep both sizes under `$folder` on the public disk.
+     * Re-encode and keep both sizes under `$folder` on the public disk. Sizes default to a product photo's; a
+     * logo or a banner passes its own.
      *
      * @return array{path: string, thumb_path: string, width: int, height: int, size_bytes: int}
      *
      * @throws ValidationException on `$field`, in words the vendor can act on
      */
-    public static function store(string $bytes, string $folder, string $field): array
+    public static function store(string $bytes, string $folder, string $field, int $maxSide = self::MAX_SIDE, int $thumbSide = self::THUMB_SIDE, int $minSide = self::MIN_SIDE): array
     {
         $info = @getimagesizefromstring($bytes);
         if ($info === false || ! in_array($info[2], self::TYPES, true)) {
@@ -58,12 +59,12 @@ class ProductImage
         $image = self::upright($image, $bytes, $info[2]);
         $width = imagesx($image);
         $height = imagesy($image);
-        if (min($width, $height) < self::MIN_SIDE) {
-            self::fail($field, "That photo is too small ({$width} by {$height}). Use one at least ".self::MIN_SIDE.' pixels on each side.');
+        if (min($width, $height) < $minSide) {
+            self::fail($field, "That photo is too small ({$width} by {$height}). Use one at least {$minSide} pixels on each side.");
         }
 
-        $large = self::fit($image, self::MAX_SIDE);
-        $thumb = self::fit($image, self::THUMB_SIDE);
+        $large = self::fit($image, $maxSide);
+        $thumb = self::fit($image, $thumbSide);
         $name = trim($folder, '/').'/'.Str::ulid()->toBase32();
 
         $largeBytes = self::webp($large);

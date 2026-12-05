@@ -35,6 +35,23 @@ enum ShopType: string
         };
     }
 
+    /**
+     * The colours a shop of this type starts with, until its vendor picks their own (plan-shop-identity §2,
+     * design-direction: Royal, Cobalt Market, Busuuti, and the hardware and grocery palettes).
+     *
+     * @return array{primary: string, accent: string}
+     */
+    public function defaultPalette(): array
+    {
+        return match ($this) {
+            self::HouseholdAndHome, self::General => ['primary' => '#0E5E45', 'accent' => '#D9A21B'],
+            self::ElectronicsAndPhones => ['primary' => '#2348D8', 'accent' => '#F7C531'],
+            self::FashionAndBeauty => ['primary' => '#B0175E', 'accent' => '#0F5C63'],
+            self::HardwareAndBuilding => ['primary' => '#334155', 'accent' => '#EA580C'],
+            self::GroceriesAndFreshProduce => ['primary' => '#2E7D32', 'accent' => '#E53935'],
+        };
+    }
+
     /** @return list<string> */
     public static function values(): array
     {

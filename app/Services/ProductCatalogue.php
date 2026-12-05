@@ -93,6 +93,7 @@ class ProductCatalogue
             $product->options()->delete();
             $product->attributeValues()->delete();
             $product->sections()->detach();
+            DB::table('shop_home_section_product')->where('product_id', $product->id)->delete();
             $product->delete();
         });
     }

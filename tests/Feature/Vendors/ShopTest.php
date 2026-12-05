@@ -47,19 +47,22 @@ function newShop(array $overrides = []): array
     ];
 }
 
-it('opens a shop as a Draft with its default location', function () {
+it('opens a shop as a Draft with its default location, look and homepage', function () {
     [$vendor, $owner] = vendorWithOwner();
     $this->actingAs($owner, 'sanctum');
 
     $response = $this->postJson("/api/v1/vendors/{$vendor->id}/shops", newShop())->assertCreated()
         ->assertJsonPath('data.status', 'Draft')
         ->assertJsonPath('data.slug', 'homenest')
-        ->assertJsonPath('data.address', 'homenest.kheengz.com');
+        ->assertJsonPath('data.address', 'homenest.kheengz.com')
+        ->assertJsonPath('data.look.primary', '#0E5E45')
+        ->assertJsonPath('data.look.custom', false);
 
     $shop = Shop::query()->findOrFail($response->json('data.id'));
     expect($shop->locations()->sole())
         ->is_default->toBeTrue()
         ->area->toBe('Kikuubo');
+    expect($shop->homeSections()->get()->map(fn ($h) => $h->kind->value)->all())->toBe(['Hero', 'Shop sections', 'Products', 'Visit us']);
 });
 
 it('keeps address names clean, the platform\'s own, and unique', function () {

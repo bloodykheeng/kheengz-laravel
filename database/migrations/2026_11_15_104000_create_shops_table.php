@@ -33,6 +33,16 @@ return new class extends Migration
             // send the shop for review, and Verified to approve it.
             $table->ulid('payout_destination_id')->nullable();
 
+            // Its look (D19, D38): chosen from short lists, never code. Empty = the shop type's default, so one
+            // click goes back to it. Contrast is checked when saved (App\Support\Contrast).
+            $table->string('logo_path')->nullable();               // public disk, WebP, square
+            $table->string('banner_path')->nullable();             // public disk, WebP, wide
+            $table->char('brand_primary', 7)->nullable();          // #0E5E45: buttons, links, prices
+            $table->char('brand_accent', 7)->nullable();           // #D9A21B: badges, highlights
+            $table->string('font_pair', 20)->nullable()->comment('Modern, Classic, Friendly, Bold (App\\Enums\\FontPair)');
+            $table->string('corner_style', 20)->nullable()->comment('Rounded, Soft, Square (App\\Enums\\CornerStyle)');
+            $table->string('tagline', 120)->nullable();            // one line under the name
+
             // This shop's own terms when they differ from the platform's (D23, D28); null = the platform's.
             $table->unsignedInteger('commission_bps')->nullable();
             $table->unsignedInteger('debt_limit_amount')->nullable();
