@@ -135,10 +135,15 @@ still shipped without the tiebreak: `QuestionTopicController`, `ServiceDeliveryP
 and `UnitOfMeasureController`. A rule that lives only in prose is checked only when somebody
 remembers to read the prose.
 
-`tests/Feature/Api/ListSortStabilityTest.php` now enforces it: every controller that calls
-`defaultSort` must either sort on the primary key itself or end on `orderBy('id', 'desc')`, and
-the tiebreak must come after the default. `JobController` is the one legitimate exemption,
-because its default *is* `-id`.
+`tests/Feature/Api/ListSortStabilityTest.php` now enforces it: every `defaultSort` in a V1
+controller must be followed by `orderBy('id', 'desc')` (table-qualified is fine), and no list may
+break ties ascending.
+
+**Kheengz repeated the drift (7 Dec 2026).** This document came over from SDS but its test did
+not, and seven lists shipped without the tiebreak. SQLite happened to return tied rows in insert
+order, so the suite passed; the first run on MySQL returned a second's stock movements the other
+way round. The test is here now, and the suite also runs on MySQL before a step is committed
+(`composer test:mysql`; workspace `docs/lessons.md`).
 
 ### The DIRECTION drifted too, and stability hid it
 

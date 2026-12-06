@@ -49,6 +49,7 @@ class ProductController extends Controller
             )
             ->allowedSorts('name', 'status', 'created_at', 'updated_at')
             ->defaultSort('-updated_at')
+            ->orderBy('id', 'desc')
             ->with(['category', 'photos' => fn ($q) => $q->limit(1)])
             ->withCount(['variants', 'photos', 'trackedVariants'])
             ->addSelect(['stock_available' => StockLevel::query()

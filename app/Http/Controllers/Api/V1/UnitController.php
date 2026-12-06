@@ -39,6 +39,7 @@ class UnitController extends Controller
                 ->allowedFilters(AllowedFilter::callback('search', fn ($q, $value) => $q->where(fn ($w) => $w->where('name', 'like', "%{$value}%")->orWhere('plural', 'like', "%{$value}%"))))
                 ->allowedSorts('name', 'sort_order', 'created_at')
                 ->defaultSort('sort_order', 'name')
+                ->orderBy('id', 'desc')
                 ->paginate(PerPage::from($request))
                 ->appends($request->query()));
         }

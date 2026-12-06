@@ -96,7 +96,7 @@ class Storefront
         match ($sort) {
             'price_asc' => $query->orderBy('min_price')->orderBy('products.id'),
             'price_desc' => $query->orderByDesc('min_price')->orderBy('products.id'),
-            'name' => $query->orderBy('products.name'),
+            'name' => $query->orderBy('products.name')->orderBy('products.id'),
             default => $query->orderByDesc('products.published_at')->orderByDesc('products.id'),
         };
 
@@ -248,9 +248,9 @@ class Storefront
     {
         $query = $this->withCardFields($this->ofShop($shop, $preview));
         match ($h->product_source) {
-            HomeProductSource::Section => $query->whereHas('sections', fn ($q) => $q->whereKey($h->shop_section_id))->orderByDesc('products.published_at'),
-            HomeProductSource::Chosen => $query->join('shop_home_section_product as hsp', fn ($j) => $j->on('hsp.product_id', '=', 'products.id')->where('hsp.shop_home_section_id', $h->id))->orderBy('hsp.position'),
-            default => $query->orderByDesc('products.published_at'),
+            HomeProductSource::Section => $query->whereHas('sections', fn ($q) => $q->whereKey($h->shop_section_id))->orderByDesc('products.published_at')->orderByDesc('products.id'),
+            HomeProductSource::Chosen => $query->join('shop_home_section_product as hsp', fn ($j) => $j->on('hsp.product_id', '=', 'products.id')->where('hsp.shop_home_section_id', $h->id))->orderBy('hsp.position')->orderBy('products.id'),
+            default => $query->orderByDesc('products.published_at')->orderByDesc('products.id'),
         };
 
         return $query->limit(ShopHomeSection::MAX_PRODUCTS)->get(['products.*'])->map(fn (Product $p) => $this->card($p))->values()->all();

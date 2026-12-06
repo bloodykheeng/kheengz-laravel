@@ -39,6 +39,7 @@ class ProductAttributeController extends Controller
             )
             ->allowedSorts('name', 'created_at')
             ->defaultSort('name')
+            ->orderBy('id', 'desc')
             ->with('options')
             ->withCount('categories')
             ->paginate(PerPage::from($request))

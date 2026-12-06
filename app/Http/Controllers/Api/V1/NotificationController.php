@@ -80,7 +80,7 @@ class NotificationController extends Controller
     {
         // The id breaks ties: notices written in the same second (a busy sale) otherwise swap
         // places between pages, and Load more shows one twice and skips one.
-        return $request->user()->notifications()->getQuery()->reorder()->orderByDesc('created_at')->orderByDesc('id');
+        return $request->user()->notifications()->getQuery()->reorder()->orderByDesc('created_at')->orderBy('id', 'desc');
     }
 
     /**

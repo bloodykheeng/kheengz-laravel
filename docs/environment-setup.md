@@ -7,6 +7,13 @@ values live in `fahim/deployment/server-env/` on bloodykheeng's PC (outside ever
 
 MySQL 8, database `kheengz` (`utf8mb4_unicode_ci`), user `root` with no password locally (Laragon).
 
+Tests run on SQLite in memory (`php artisan test`, about 20 seconds) while you work. Before a step is committed
+they also run on MySQL, the database production uses: `composer test:mysql` (about a minute) uses a second database,
+`kheengz_testing`, made once with
+`mysql -uroot -e "create database kheengz_testing character set utf8mb4 collate utf8mb4_unicode_ci"`. SQLite
+accepts things MySQL refuses and orders tied rows differently, so a suite green on SQLite alone has twice hidden a
+MySQL failure (workspace `docs/lessons.md`).
+
 ## Firebase (push notifications)
 
 Two projects in the Firebase console, both under bloodykheeng's Google account:

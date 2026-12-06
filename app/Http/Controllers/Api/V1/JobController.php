@@ -41,7 +41,8 @@ class JobController extends Controller
                 AllowedFilter::partial('search', 'payload'),
             )
             ->allowedSorts('id', 'queue', 'attempts', 'available_at', 'created_at')
-            ->defaultSort('-id');
+            ->defaultSort('-id')
+            ->orderBy('id', 'desc');
 
         if ($request->boolean('all')) {
             return JobResource::collection($query->get());
@@ -74,7 +75,8 @@ class JobController extends Controller
                 }),
             )
             ->allowedSorts('id', 'queue', 'failed_at')
-            ->defaultSort('-id');
+            ->defaultSort('-id')
+            ->orderBy('id', 'desc');
 
         if ($request->boolean('all')) {
             return FailedJobResource::collection($query->get());

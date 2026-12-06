@@ -50,6 +50,7 @@ class CategoryRequestController extends Controller
             )
             ->allowedSorts('created_at', 'name', 'status')
             ->defaultSort('-created_at')
+            ->orderBy('id', 'desc')
             ->with(['shop', 'parent', 'category', 'createdBy', 'decidedBy'])
             ->paginate(PerPage::from($request))
             ->appends($request->query());

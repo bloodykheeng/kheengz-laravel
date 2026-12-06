@@ -60,6 +60,13 @@
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],
+        "test:mysql": [
+            "@php artisan config:clear --ansi @no_additional_args",
+            "@putenv DB_CONNECTION=mysql",
+            "@putenv DB_DATABASE=kheengz_testing",
+            "@putenv DB_URL=",
+            "@php artisan test --compact"
+        ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"

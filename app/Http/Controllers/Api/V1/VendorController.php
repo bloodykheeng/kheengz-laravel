@@ -52,6 +52,7 @@ class VendorController extends Controller
             ->allowedSorts('name', 'status', 'created_at', 'approved_at')
             ->defaultSort('-created_at')
             ->allowedIncludes('createdBy', 'updatedBy', 'approvedBy')
+            ->orderBy('id', 'desc')
             ->withCount('shops')
             ->with(['members' => fn ($m) => $m->whereKey($user->id)])
             ->paginate(PerPage::from($request))

@@ -119,6 +119,7 @@ class StockController extends Controller
             ->allowedFilters(AllowedFilter::exact('variant_id', 'product_variant_id'), AllowedFilter::exact('location_id'), AllowedFilter::exact('reason'))
             ->allowedSorts('created_at')
             ->defaultSort('-created_at')
+            ->orderBy('id', 'desc')
             ->with(['location', 'createdBy', 'variant.optionValues.option', 'variant.unit'])
             ->paginate(PerPage::from($request))
             ->appends($request->query());
@@ -153,6 +154,7 @@ class StockController extends Controller
             )
             ->allowedSorts('available')
             ->defaultSort('available')
+            ->orderBy('id', 'desc')
             ->with(['product', 'unit', 'optionValues.option'])
             ->paginate(PerPage::from($request))
             ->appends($request->query());

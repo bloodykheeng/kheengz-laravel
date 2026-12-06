@@ -58,6 +58,7 @@ class ShopController extends Controller
             ->allowedSorts('name', 'status', 'created_at', 'approved_at')
             ->defaultSort('-created_at')
             ->allowedIncludes('createdBy', 'updatedBy', 'approvedBy')
+            ->orderBy('id', 'desc')
             ->with('vendor')
             ->withCount('locations')
             ->paginate(PerPage::from($request))
