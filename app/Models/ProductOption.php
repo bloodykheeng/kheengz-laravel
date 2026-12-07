@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class ProductOption extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = ['product_id', 'name', 'product_attribute_id', 'position'];
 
@@ -43,5 +44,11 @@ class ProductOption extends Model
     public function values(): HasMany
     {
         return $this->hasMany(ProductOptionValue::class)->orderBy('position');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Product::query()->whereKey($this->product_id)->value('shop_id');
     }
 }

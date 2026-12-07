@@ -9,6 +9,7 @@ use App\Enums\ShopStatus;
 use App\Enums\ShopType;
 use App\Enums\VendorMemberRole;
 use App\Enums\VendorStatus;
+use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -44,7 +45,7 @@ use Illuminate\Support\Facades\Storage;
 class Shop extends Model implements HasSnapshotSchema
 {
     /** @use HasFactory<ShopFactory> */
-    use HasFactory, HasUlids;
+    use HasFactory, HasUlids, RefreshesStorefront;
 
     /**
      * Address names no shop may take: they are the platform's own hosts and pages, or they would
@@ -262,5 +263,24 @@ class Shop extends Model implements HasSnapshotSchema
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return $this->id;
+    }
+
+    /**
+     * The old address after a rename, and the last one of a shop being deleted (its row is gone when the refresh runs).
+     *
+     * @return list<string>
+     */
+    public function storefrontSlugs(): array
+    {
+        return array_values(array_filter([
+            $this->exists ? null : $this->slug,
+            $this->wasChanged('slug') ? (string) $this->getOriginal('slug') : null,
+        ]));
     }
 }

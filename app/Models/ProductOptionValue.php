@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ProductOptionValue extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = ['product_option_id', 'value', 'product_attribute_option_id', 'position'];
 
@@ -38,5 +39,11 @@ class ProductOptionValue extends Model
     public function attributeOption(): BelongsTo
     {
         return $this->belongsTo(ProductAttributeOption::class, 'product_attribute_option_id');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Product::query()->whereHas('options', fn ($o) => $o->whereKey($this->product_option_id))->value('shop_id');
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Location extends Model implements HasSnapshotSchema
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = [
         'shop_id',
@@ -54,5 +55,11 @@ class Location extends Model implements HasSnapshotSchema
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return $this->shop_id;
     }
 }

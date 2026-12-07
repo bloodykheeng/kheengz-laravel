@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
 use App\Models\Concerns\HasSortOrder;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Unit extends Model implements HasSnapshotSchema
 {
-    use HasSortOrder, HasUlids;
+    use HasSortOrder, HasUlids, RefreshesStorefront;
 
     protected $fillable = [
         'name',
@@ -51,5 +52,11 @@ class Unit extends Model implements HasSnapshotSchema
             'sort_order' => ['label' => 'Order', 'type' => 'number'],
             'is_active' => ['label' => 'On', 'type' => 'boolean'],
         ];
+    }
+
+    /** Every shop's pages show it, so a change refreshes the whole storefront (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return null;
     }
 }

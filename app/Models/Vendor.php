@@ -6,6 +6,7 @@ use App\Contracts\HasSnapshotSchema;
 use App\Enums\VendorKind;
 use App\Enums\VendorMemberRole;
 use App\Enums\VendorStatus;
+use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\VendorFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Vendor extends Model implements HasSnapshotSchema
 {
     /** @use HasFactory<VendorFactory> */
-    use HasFactory, HasUlids;
+    use HasFactory, HasUlids, RefreshesStorefront;
 
     protected $fillable = [
         'name',
@@ -132,5 +133,11 @@ class Vendor extends Model implements HasSnapshotSchema
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /** Every shop's pages show it, so a change refreshes the whole storefront (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return null;
     }
 }

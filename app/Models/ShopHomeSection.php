@@ -6,6 +6,7 @@ use App\Contracts\HasSnapshotSchema;
 use App\Enums\HomeProductSource;
 use App\Enums\HomeSectionKind;
 use App\Models\Concerns\HasSortOrder;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class ShopHomeSection extends Model implements HasSnapshotSchema
 {
-    use HasSortOrder, HasUlids;
+    use HasSortOrder, HasUlids, RefreshesStorefront;
 
     /** A page longer than this stops being a homepage. */
     public const MAX_PER_SHOP = 12;
@@ -135,5 +136,11 @@ class ShopHomeSection extends Model implements HasSnapshotSchema
     public function items(): HasMany
     {
         return $this->hasMany(ShopHomeSectionItem::class)->orderBy('position');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return $this->shop_id;
     }
 }

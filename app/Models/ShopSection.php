@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
 use App\Models\Concerns\HasSortOrder;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class ShopSection extends Model implements HasSnapshotSchema
 {
-    use HasSortOrder, HasUlids;
+    use HasSortOrder, HasUlids, RefreshesStorefront;
 
     /** Etsy allows 20; a menu longer than this stops helping buyers. */
     public const MAX_PER_SHOP = 30;
@@ -92,5 +93,11 @@ class ShopSection extends Model implements HasSnapshotSchema
     public function products(): BelongsToMany
     {
         return $this->belongsToMany(Product::class)->withPivot('position')->withTimestamps();
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return $this->shop_id;
     }
 }

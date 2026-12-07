@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use App\Support\Quantity;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -21,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class StockLevel extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = ['product_variant_id', 'location_id', 'on_hand', 'reserved'];
 
@@ -49,5 +50,11 @@ class StockLevel extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Location::query()->whereKey($this->location_id)->value('shop_id');
     }
 }

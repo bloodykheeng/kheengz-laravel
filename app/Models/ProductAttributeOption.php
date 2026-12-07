@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ProductAttributeOption extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = ['product_attribute_id', 'value', 'position'];
 
@@ -36,5 +37,11 @@ class ProductAttributeOption extends Model
     public function productAttribute(): BelongsTo
     {
         return $this->belongsTo(ProductAttribute::class);
+    }
+
+    /** Every shop's pages show it, so a change refreshes the whole storefront (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return null;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AttributeInputType;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ProductAttributeValue extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = [
         'product_id',
@@ -62,5 +63,11 @@ class ProductAttributeValue extends Model
     public function option(): BelongsTo
     {
         return $this->belongsTo(ProductAttributeOption::class, 'product_attribute_option_id');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Product::query()->whereKey($this->product_id)->value('shop_id');
     }
 }

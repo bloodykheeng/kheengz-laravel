@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ShopHomeSectionItem extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     protected $fillable = ['shop_home_section_id', 'question', 'answer', 'position'];
 
@@ -30,5 +31,11 @@ class ShopHomeSectionItem extends Model
     public function section(): BelongsTo
     {
         return $this->belongsTo(ShopHomeSection::class, 'shop_home_section_id');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return ShopHomeSection::query()->whereKey($this->shop_home_section_id)->value('shop_id');
     }
 }

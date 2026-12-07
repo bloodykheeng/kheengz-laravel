@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
 use App\Models\Concerns\HasSortOrder;
+use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,7 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Category extends Model implements HasSnapshotSchema
 {
     /** @use HasFactory<CategoryFactory> */
-    use HasFactory, HasSortOrder, HasUlids;
+    use HasFactory, HasSortOrder, HasUlids, RefreshesStorefront;
 
     /** Household > Kitchen > Basins > Round basins at most: deeper trees only make buyers dig. */
     public const MAX_DEPTH = 4;
@@ -180,5 +181,11 @@ class Category extends Model implements HasSnapshotSchema
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /** Every shop's pages show it, so a change refreshes the whole storefront (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return null;
     }
 }

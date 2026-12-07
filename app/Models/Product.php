@@ -6,6 +6,7 @@ use App\Contracts\HasSnapshotSchema;
 use App\Enums\ProductStatus;
 use App\Enums\ShopStatus;
 use App\Enums\VendorStatus;
+use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -37,7 +38,7 @@ use Illuminate\Support\Carbon;
 class Product extends Model implements HasSnapshotSchema
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory, HasUlids;
+    use HasFactory, HasUlids, RefreshesStorefront;
 
     /** Size, Colour, Scent: three is where a buyer stops being able to choose (Shopify's limit too). */
     public const MAX_OPTIONS = 3;
@@ -231,5 +232,11 @@ class Product extends Model implements HasSnapshotSchema
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return $this->shop_id;
     }
 }

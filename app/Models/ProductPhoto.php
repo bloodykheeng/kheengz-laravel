@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class ProductPhoto extends Model implements HasSnapshotSchema
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     /** Public: buyers' browsers load these straight from storage (and a CDN in production). */
     public const DISK = 'public';
@@ -97,5 +98,11 @@ class ProductPhoto extends Model implements HasSnapshotSchema
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Product::query()->whereKey($this->product_id)->value('shop_id');
     }
 }

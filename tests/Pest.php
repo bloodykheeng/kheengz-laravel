@@ -2,11 +2,15 @@
 
 use App\Enums\AttributeInputType;
 use App\Models\Category;
+use App\Models\Location;
+use App\Models\Product;
 use App\Models\ProductAttribute;
+use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\ShopHomepage;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -96,4 +100,29 @@ function catalogueFixture(): array
         'piece' => Unit::query()->create(['name' => 'piece', 'plural' => 'pieces', 'allows_decimals' => false]),
         'kg' => Unit::query()->create(['name' => 'kg', 'plural' => 'kg', 'allows_decimals' => true]),
     ];
+}
+
+/**
+ * An open shop of an approved vendor, with the catalogue fixture and one location.
+ *
+ * @return array{shop: Shop, owner: User, location: Location, fx: array<string, mixed>}
+ */
+function openShop(array $attributes = []): array
+{
+    test()->seed(RolesAndPermissionsSeeder::class);
+    $owner = User::factory()->create();
+    $vendor = Vendor::factory()->approved()->ownedBy($owner)->create();
+    $shop = Shop::factory()->for($vendor)->active()->create(['slug' => 'homenest', 'name' => 'Home Nest', ...$attributes]);
+    $location = $shop->locations()->create(['name' => 'Main shop', 'address' => 'Plot 12', 'area' => 'Kikuubo', 'is_default' => true]);
+    app(ShopHomepage::class)->ensureDefaults($shop, $owner);
+
+    return ['shop' => $shop, 'owner' => $owner, 'location' => $location, 'fx' => catalogueFixture()];
+}
+
+function listedProduct(Shop $shop, string $categoryId, string $unitId, array $attributes = [], int $price = 5000): Product
+{
+    $product = Product::factory()->onSale()->create(['shop_id' => $shop->id, 'category_id' => $categoryId, ...$attributes]);
+    ProductVariant::query()->create(['product_id' => $product->id, 'unit_id' => $unitId, 'price' => $price, 'track_stock' => false]);
+
+    return $product;
 }

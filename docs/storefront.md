@@ -135,7 +135,36 @@ count unless it is low:
 
 "Free" is on hand minus held, summed over the shop's locations (docs/stock.md).
 
+## Fresh after a change
+
+The web app caches storefront pages until it is told they changed (kheengz-nextjs `docs/storefront.md`, "Fresh
+after a change"). Every model buyers see uses `App\Models\Concerns\RefreshesStorefront` and says which shop it
+belongs to (`storefrontShopId()`; a variant through its product, a stock level through its location). Saving or
+deleting one queues `App\Jobs\RefreshStorefront`, which posts the tags to the web app:
+
+| What changed | Tags sent |
+| --- | --- |
+| Anything of one shop: the shop, its look, blocks, sections, locations, products, variants, prices, photos, stock | `market`, `shop:<slug>` (and the old slug after a rename, the last one of a deleted shop) |
+| Something every shop's pages show: a category, attribute, option, unit, or a vendor (its status hides its shops) | `storefront` |
+
+- **After commit** (`afterCommit()`): the web app never reads back the data from before the change.
+- **Once per shop while one waits** (`ShouldBeUniqueUntilProcessing`): a product saved with its variants, prices,
+  options and photos is one call, not twenty.
+- **Three tries** (10 s, then 60 s apart); if all fail, the page catches up on its timed refresh (15 minutes).
+- **Nothing is sent without a web app** (`STOREFRONT_REVALIDATE_URL` empty, as in the tests).
+
+`.env`: `STOREFRONT_REVALIDATE_URL` (the web app's `/api/revalidate`) and `STOREFRONT_REVALIDATE_SECRET` (the web
+app's `REVALIDATE_SECRET`, 32 characters or more). A new model tied to a shop, product or vendor fails
+`RefreshStorefrontTest` until it uses the trait or is named there with the reason buyers never see it.
+
+## A demo shop
+
+`php artisan db:seed --class=DemoShopSeeder` (local machines only; it refuses on production) opens Home Nest Demo at
+`/s/demo`: eight products with photos, colours, price breaks for 12 or more, and stock (one low, one sold out). It
+goes through the same services as the dashboard. Its owner signs in as `demo-vendor@kheengz.com` with the seeded
+password. Run again, it changes nothing.
+
 ## Tests
 
-`tests/Feature/Storefront/ShopLookTest.php` and `StorefrontTest.php`; the defaults on a new shop in
-`tests/Feature/Vendors/ShopTest.php`.
+`tests/Feature/Storefront/ShopLookTest.php`, `StorefrontTest.php` and `RefreshStorefrontTest.php`; the defaults on a
+new shop in `tests/Feature/Vendors/ShopTest.php`.

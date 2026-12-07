@@ -47,6 +47,14 @@ return [
     // MarzPay (docs: workspace docs/marzpay.md). One base URL for sandbox and live: the account's
     // mode decides. HTTP Basic with the key and secret (their OpenAPI spec). Bank and payout calls
     // need the server's IP whitelisted in the MarzPay dashboard. Read only by the MarzPay client.
+    // The web app's storefront cache (docs/storefront.md, "Fresh after a change"): RefreshStorefront posts the
+    // changed tags to it. Empty URL: nothing is sent and pages follow their timed refresh. The secret is the web
+    // app's REVALIDATE_SECRET.
+    'storefront' => [
+        'revalidate_url' => env('STOREFRONT_REVALIDATE_URL'),
+        'revalidate_secret' => env('STOREFRONT_REVALIDATE_SECRET'),
+    ],
+
     'marzpay' => [
         'base_url' => env('MARZPAY_BASE_URL', 'https://wallet.wearemarz.com/api/v1'),
         'api_key' => env('MARZPAY_API_KEY'),

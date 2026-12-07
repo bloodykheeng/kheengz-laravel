@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RefreshesStorefront;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class ProductVariant extends Model
 {
-    use HasUlids;
+    use HasUlids, RefreshesStorefront;
 
     /** A wholesale ladder longer than this is a price list, not price breaks. */
     public const MAX_PRICE_BREAKS = 5;
@@ -107,5 +108,11 @@ class ProductVariant extends Model
     public function priceBreaks(): HasMany
     {
         return $this->hasMany(PriceBreak::class)->orderBy('min_quantity');
+    }
+
+    /** The shop whose storefront pages show it (RefreshesStorefront). */
+    public function storefrontShopId(): ?string
+    {
+        return Product::query()->whereKey($this->product_id)->value('shop_id');
     }
 }
