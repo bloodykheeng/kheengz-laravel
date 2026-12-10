@@ -120,7 +120,8 @@ class Payment extends Model implements HasSnapshotSchema
      */
     public function scopeSearch(Builder $query, string $term): Builder
     {
-        $digits = preg_replace('/\D/', '', $term);
+        // A phone typed the local way (0772...) matches the stored 256772...
+        $digits = ltrim((string) preg_replace('/\D/', '', $term), '0');
 
         return $query->where(fn (Builder $q) => $q
             ->where('reference', 'like', "%{$term}%")

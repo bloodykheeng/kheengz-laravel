@@ -8,6 +8,7 @@ use App\Enums\PayoutStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Http\Resources\PayoutResource;
+use App\Http\Resources\ShopBalanceResource;
 use App\Http\Resources\ShopOrderResource;
 use App\Models\Payment;
 use App\Models\Payout;
@@ -74,7 +75,7 @@ class MoneyController extends Controller
     }
 
     /** Every shop with money on its ledger, with its balance, most owed first. */
-    public function shops(Request $request): JsonResponse
+    public function shops(Request $request): AnonymousResourceCollection
     {
         $balance = ShopLedgerEntry::query()->selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('shop_ledger_entries.shop_id', 'shops.id');
         $shops = Shop::query()
@@ -87,15 +88,7 @@ class MoneyController extends Controller
             ->paginate(PerPage::from($request))
             ->appends($request->query());
 
-        return response()->json($shops->through(fn (Shop $shop) => [
-            'id' => $shop->id,
-            'name' => $shop->name,
-            'slug' => $shop->slug,
-            'balance' => (int) $shop->getAttribute('balance'),
-            'owing_since' => $shop->owing_since,
-            'hidden_at' => $shop->debt_hidden_at,
-            'warned_at' => $shop->debt_warned_at,
-        ]));
+        return ShopBalanceResource::collection($shops);
     }
 
     public function payments(Request $request): AnonymousResourceCollection

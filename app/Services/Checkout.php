@@ -93,10 +93,7 @@ class Checkout
             // What is paid online now, and the ways to pay it.
             'pay_online' => [
                 'total' => (int) $shops->filter(fn (array $s) => PaymentMethod::from($s['payment_method'])->isOnline())->sum('total'),
-                'gateways' => array_values(array_filter([
-                    $settings->marzpay_enabled ? Gateway::MarzPay->value : null,
-                    $settings->olycash_enabled ? Gateway::OlyCash->value : null,
-                ])),
+                'gateways' => $settings->onlineGateways(),
                 'sandbox' => config('payments.driver') !== 'live',
             ],
             'can_place' => $shops->isNotEmpty() && $missing === [] && $shops->every(fn (array $s) => $s['problems'] === []),

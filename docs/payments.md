@@ -28,7 +28,9 @@ buyer chose, with `is_sandbox` set. The buyer's waiting screen shows **Approve**
 (`POST public/orders/{number}/payments/{id}/sandbox`; for a shop paying what it owes,
 `POST shops/{shop}/payments/{id}/sandbox`), an unanswered prompt approves itself after
 `SANDBOX_AUTO_APPROVE_AFTER` seconds (`SimulateSandboxPayment`), and payouts are paid at once. A payment made live
-never answers to the sandbox routes.
+never answers to the sandbox routes. `DemoShopSeeder` gives the demo shop a verified MTN number, so a sale paid
+online on a laptop runs through to its payout. A payout that fails (three tries over about 2.5 hours) cannot be
+played in the sandbox; the API test covers it.
 
 `PAYMENT_DRIVER=live`: real prompts and payouts. Needs, in `.env`: `MARZPAY_API_KEY`, `MARZPAY_API_SECRET`,
 `MARZPAY_WEBHOOK_SECRET` (signing switched on in MarzPay's dashboard), `OLYCASH_ID`, `OLYCASH_PASSWORD`,
@@ -120,24 +122,26 @@ Looked at after every ledger line (once the transaction commits) and daily at 06
 - Each of the three (warned, hidden, back) is told in the bell, by SMS to the shop's phone, and audited.
 - The vendor pays from the Money page: `POST shops/{shop}/pay-debt {gateway, phone}` prompts for what it owes
   (Mobile Money; Kheengz carries the fee). Under UGX 500, the least a gateway collects, the prompt is for 500 and
-  the rest stays on the shop's balance.
+  the rest stays on the shop's balance. `GET shops/{shop}/money` gives the amount as `debt_to_pay`, and `can.own` /
+  `can.manage` for which buttons to show.
 
 ## Refunds
 
 A part **paid online** that the shop or Kheengz cancels, or that comes back, owes its buyer the whole part. The
 buyer is told by SMS; the Admin by bell and SMS. The Admin sends it from the wallet the buyer paid into, then
-records it (`POST shop-orders/{id}/refund {refund_reference, refunded_at}`). The gateway and payout fees stay
+records it on Refunds (`POST shop-orders/{id}/refund {refund_reference, refunded_at}`). Money that landed twice
+for one order (`is_duplicate`) is refunded the same way from Payments (`POST payments/{id}/refund`). The gateway and payout fees stay
 with the shop: they were really spent. The buyer cannot cancel a paid part on the site; they call the shop.
 
 ## Endpoints
 
 | Endpoint | Who |
 | --- | --- |
-| `POST public/orders/{number}/pay {gateway, pay_phone}` | The buyer (token): pay what is still awaiting payment |
+| `POST public/orders/{number}/pay {gateway, pay_phone}` | The buyer (token): pay what is still awaiting payment. The order offers only the wallets switched on (`pay_gateways`) |
 | `POST public/orders/{number}/payments/{id}/sandbox {outcome}` | The buyer, sandbox only |
 | `GET shops/{shop}/money`, `/ledger` (filters `kind`, `start_date`, `end_date`), `/payouts` | The vendor's Owners, Kheengz (`view payments`). Never a vendor's Staff (D26) |
 | `PUT shops/{shop}/payment-methods {accepts_mobile_money, accepts_card}`, `POST shops/{shop}/pay-debt` | The vendor's Owners |
-| `GET money/overview`, `money/shops` (`search`, `owing`), `payments` (filters `status`, `gateway`, `purpose`, `method`, `refund_due`, `search`, dates), `payouts`, `refunds` (`pending`) | `view payments` (Admin, Staff) |
+| `GET money/overview`, `money/shops` (`search`, `owing`; paged like every list, `ShopBalanceResource`), `payments` (filters `status`, `gateway`, `purpose`, `method`, `refund_due`, `search`, dates), `payouts`, `refunds` (`pending`) | `view payments` (Admin, Staff) |
 | `POST payments/{id}/refund`, `payouts/{id}/retry`, `shop-orders/{id}/refund`, `shops/{shop}/ledger/adjustments`, `shops/{shop}/payouts` | `manage payments` (Admin) |
 
 ## Scheduled

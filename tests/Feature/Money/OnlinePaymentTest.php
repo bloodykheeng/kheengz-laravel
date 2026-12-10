@@ -91,6 +91,7 @@ it('holds a part paid online back from the shop until the money lands', function
     $this->withHeader('X-Buyer-Token', buyerToken())->getJson("/api/v1/public/orders/{$order->number}")
         ->assertJsonPath('data.status', 'Awaiting payment')
         ->assertJsonPath('data.to_pay_online', 15000)
+        ->assertJsonPath('data.pay_gateways', ['MarzPay', 'OlyCash'])
         ->assertJsonPath('data.payment.status', 'Pending')
         ->assertJsonPath('data.payment.is_sandbox', true)
         ->assertJsonPath('data.parts.0.can_cancel', true);
@@ -167,6 +168,14 @@ it('lets the buyer pay again after a decline, and flags a late approval of the o
 
     $this->withHeader('X-Buyer-Token', buyerToken())->postJson("/api/v1/public/orders/{$order->number}/pay", ['gateway' => 'MarzPay'])
         ->assertJsonValidationErrors(['payment' => 'Nothing on this order is waiting to be paid.']);
+
+    // Kheengz finds the money that landed twice by the payer's number, typed the local way, and records its refund.
+    actingAsRole('Admin');
+    $this->getJson('/api/v1/payments?filter[search]=0701 234567&filter[refund_due]=1')->assertJsonPath('meta.total', 0);
+    $this->getJson('/api/v1/payments?filter[refund_due]=1')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $third->id);
+    $this->getJson('/api/v1/payments?filter[search]=0701 234567')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $second->id);
+    $this->postJson("/api/v1/payments/{$third->id}/refund", ['refund_reference' => 'MP-REF-1'])->assertOk()->assertJsonPath('data.refund_due', false);
+    $this->postJson("/api/v1/payments/{$third->id}/refund", ['refund_reference' => 'MP-REF-2'])->assertJsonValidationErrors(['refund_reference' => 'This payment was already refunded.']);
 });
 
 it('cancels parts still unpaid after an hour and releases their stock, telling only the buyer', function () {

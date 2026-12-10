@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\ShopOrderStatus;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PlatformSettings;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderStatusChange;
 use App\Support\Phone;
@@ -48,6 +49,8 @@ class OrderResource extends JsonResource
             'to_pay_online' => $this->toPayOnline(),
             // The latest online payment, for the waiting screen. Tracking without the token shows only its state.
             'payment' => $this->whenLoaded('latestPayment', fn () => $this->paymentData($this->latestPayment)),
+            // The wallets a retry may use; card goes through MarzPay.
+            'pay_gateways' => $this->toPayOnline() > 0 ? PlatformSettings::current()->onlineGateways() : [],
             'pay_by' => $this->toPayOnline() > 0 ? $this->created_at->copy()->addMinutes((int) config('payments.unpaid_cancel_after_minutes'))->toISOString() : null,
             'created_at' => $this->created_at,
             'parts' => $this->shopOrders->map(fn (ShopOrder $part) => [

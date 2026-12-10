@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
+use App\Enums\Gateway;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -62,6 +63,19 @@ class PlatformSettings extends Model implements HasSnapshotSchema
         // Read back after creating: the defaults live in the columns, and a model made with no
         // attributes would otherwise answer null for every one of them.
         return self::query()->oldest()->first() ?? self::query()->create()->refresh();
+    }
+
+    /**
+     * The wallets buyers may pay through now (D15), in the order offered.
+     *
+     * @return list<string>
+     */
+    public function onlineGateways(): array
+    {
+        return array_values(array_filter([
+            $this->marzpay_enabled ? Gateway::MarzPay->value : null,
+            $this->olycash_enabled ? Gateway::OlyCash->value : null,
+        ]));
     }
 
     /** @return array<string, array<string, mixed>> */

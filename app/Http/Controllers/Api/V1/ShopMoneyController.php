@@ -13,6 +13,7 @@ use App\Http\Resources\ShopLedgerEntryResource;
 use App\Models\Payment;
 use App\Models\PlatformSettings;
 use App\Models\Shop;
+use App\Models\User;
 use App\Payments\Data\CallbackResult;
 use App\Services\Fees;
 use App\Services\PaymentService;
@@ -51,13 +52,13 @@ class ShopMoneyController extends Controller
         private readonly PaymentService $payments,
     ) {}
 
-    public function show(Shop $shop): JsonResponse
+    public function show(Request $request, Shop $shop): JsonResponse
     {
-        return response()->json(['data' => $this->summary($shop)]);
+        return response()->json(['data' => $this->summary($shop, $request->user())]);
     }
 
     /** @return array<string, mixed> */
-    private function summary(Shop $shop): array
+    private function summary(Shop $shop, User $user): array
     {
         $shop->load('payoutDestination');
         $settings = PlatformSettings::current();
@@ -70,6 +71,8 @@ class ShopMoneyController extends Controller
             'shop' => ['id' => $shop->id, 'name' => $shop->name, 'phone' => Phone::local($shop->phone)],
             'balance' => $balance,
             'owed' => max(0, -$balance),
+            // What a debt prompt asks for: at least the gateway's minimum, the rest staying as credit.
+            'debt_to_pay' => $balance < 0 ? max(-$balance, (int) config('payments.min_amount')) : 0,
             'held' => max(0, $balance),
             'limits' => ['amount' => $limitAmount, 'days' => $limitDays],
             'owing_since' => $shop->owing_since,
@@ -88,10 +91,12 @@ class ShopMoneyController extends Controller
                 'service_fee_per_order' => $settings->service_fee_per_order,
             ],
             'platform' => [
-                'gateways' => array_values(array_filter([$settings->marzpay_enabled ? Gateway::MarzPay->value : null, $settings->olycash_enabled ? Gateway::OlyCash->value : null])),
+                'gateways' => $settings->onlineGateways(),
                 'card_enabled' => $settings->card_enabled && $settings->marzpay_enabled,
                 'sandbox' => config('payments.driver') !== 'live',
             ],
+            // What the reader may do here: the shop's Owners pay debts and choose payment methods; Kheengz adjusts and pays out.
+            'can' => ['own' => $user->can('own', $shop), 'manage' => $user->can('manage payments')],
         ];
     }
 
@@ -137,7 +142,7 @@ class ShopMoneyController extends Controller
             'changes' => $this->buildChanges($shop, $before),
         ], $shop);
 
-        return response()->json(['message' => 'Payment methods saved.', 'data' => $this->summary($shop)]);
+        return response()->json(['message' => 'Payment methods saved.', 'data' => $this->summary($shop, $request->user())]);
     }
 
     /** Pay what the shop owes: a Mobile Money prompt for exactly that. */

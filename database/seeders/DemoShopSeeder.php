@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\ProductStatus;
 use App\Models\Category;
 use App\Models\DeliveryArea;
+use App\Models\PayoutDestination;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\Unit;
@@ -66,7 +67,10 @@ class DemoShopSeeder extends Seeder
         $owner->assignRole('Vendor');
 
         $vendor = Vendor::factory()->approved()->ownedBy($owner)->create(['name' => 'Demo Traders']);
+        // A verified Mobile Money number, so sales paid online are paid out (sandbox: no money moves).
+        $destination = PayoutDestination::factory()->for($vendor)->create(['account_number' => '256700000099', 'account_name' => 'Demo Vendor', 'checked_name' => 'DEMO VENDOR', 'created_by' => $owner->id]);
         $shop = Shop::factory()->for($vendor)->active()->create([
+            'payout_destination_id' => $destination->id,
             'name' => 'Home Nest Demo',
             'slug' => self::SLUG,
             'description' => 'Basins, buckets, chairs and everything plastic for the home, delivered by boda in Kampala.',

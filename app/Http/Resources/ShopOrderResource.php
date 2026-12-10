@@ -76,6 +76,8 @@ class ShopOrderResource extends JsonResource
                 'reason' => $c->reason,
                 'at' => $c->created_at,
             ])->values()),
+            // When the shop got it: at once for pay on delivery, once paid for a part paid online.
+            'placed_at' => $this->placed_at,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

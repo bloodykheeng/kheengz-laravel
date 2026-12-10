@@ -59,6 +59,9 @@ it('owes the commission on a delivery paid on delivery, and gives it back if it 
 
     $this->getJson("/api/v1/shops/{$shop->id}/money")->assertOk()
         ->assertJsonPath('data.owed', 450)
+        // Below MarzPay's smallest prompt: asked for 500, the 50 over left as credit.
+        ->assertJsonPath('data.debt_to_pay', 500)
+        ->assertJsonPath('data.can', ['own' => true, 'manage' => false])
         ->assertJsonPath('data.limits.amount', 50000)
         ->assertJsonPath('data.terms.commission_bps', 300);
     $this->getJson("/api/v1/shops/{$shop->id}/ledger")->assertJsonPath('data.0.kind', 'Commission owed')->assertJsonPath('data.0.amount', -450);
@@ -234,9 +237,9 @@ it('shows a shop\'s money to its Owners and to Kheengz, and the rest of the mone
     $this->getJson('/api/v1/money/overview')->assertForbidden();
 
     actingAsRole('Staff');
-    $this->getJson("/api/v1/shops/{$shop->id}/money")->assertOk();
+    $this->getJson("/api/v1/shops/{$shop->id}/money")->assertOk()->assertJsonPath('data.can', ['own' => false, 'manage' => false]);
     $this->getJson('/api/v1/money/overview')->assertOk()->assertJsonPath('data.owed_by_shops', 450)->assertJsonPath('data.shops_owing', 1)->assertJsonPath('data.commission_earned', 450);
-    $this->getJson('/api/v1/money/shops?owing=1')->assertJsonPath('total', 1)->assertJsonPath('data.0.balance', -450);
+    $this->getJson('/api/v1/money/shops?owing=1')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.balance', -450);
     $this->postJson("/api/v1/shops/{$shop->id}/ledger/adjustments", ['amount' => 450, 'note' => 'Waived'])->assertForbidden();
 
     actingAsAdmin();
