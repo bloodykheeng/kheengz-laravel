@@ -1,0 +1,214 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\Fulfilment;
+use App\Enums\OrderActor;
+use App\Enums\PaymentMethod;
+use App\Enums\ShopOrderStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\OrderResource;
+use App\Models\Buyer;
+use App\Models\BuyerAddress;
+use App\Models\DeliveryArea;
+use App\Models\Order;
+use App\Services\BuyerPhone;
+use App\Services\Checkout;
+use App\Services\OrderFulfilment;
+use App\Support\BuyerRateLimits;
+use App\Support\Phone;
+use App\Support\VisitorOrigin;
+use Dedoc\Scramble\Attributes\Group;
+use Illuminate\Contracts\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Buying with no account (D33, D40; docs/orders.md): the delivery areas, a code to prove the phone once, the price
+ * of a cart, placing it, and following orders. A buyer who confirmed their phone sends the token they got in the
+ * X-Buyer-Token header; tracking by phone and order number needs no token and shows less.
+ */
+#[Group('Buying', 'Checkout and orders for buyers with no account.', weight: 9)]
+class BuyerOrderController extends Controller
+{
+    public function __construct(
+        private readonly BuyerPhone $phones,
+        private readonly Checkout $checkout,
+        private readonly OrderFulfilment $fulfilment,
+    ) {}
+
+    /** The places Kheengz delivers to, region by region, in the Admin's order. */
+    public function deliveryAreas(): JsonResponse
+    {
+        $regions = DeliveryArea::query()->whereNull('parent_id')->where('is_active', true)->inListOrder()
+            ->with(['areas' => fn ($q) => $q->where('is_active', true)->inListOrder()])
+            ->get();
+
+        return response()->json(['data' => $regions->map(fn (DeliveryArea $region) => [
+            'id' => $region->id,
+            'name' => $region->name,
+            'areas' => $region->areas->map(fn (DeliveryArea $a) => ['id' => $a->id, 'name' => $a->name])->values(),
+        ])->values()]);
+    }
+
+    public function startCode(Request $request): JsonResponse
+    {
+        $phone = $request->validate(['phone' => ['required', 'string', 'max:20']])['phone'];
+
+        return response()->json(['message' => 'Code sent.', 'data' => $this->phones->start($phone)], 201);
+    }
+
+    public function resendCode(string $token): JsonResponse
+    {
+        return response()->json(['message' => 'New code sent.', 'data' => $this->phones->resend($token)]);
+    }
+
+    public function confirmCode(Request $request, string $token): JsonResponse
+    {
+        $code = $request->validate(['code' => ['required', 'string', 'digits:6']])['code'];
+        $confirmed = $this->phones->confirm($token, $code);
+
+        return response()->json(['message' => 'Phone confirmed.', 'data' => [
+            'buyer_token' => $confirmed['buyer_token'],
+            'buyer' => $this->buyerData($confirmed['buyer']),
+        ]]);
+    }
+
+    /** Who the token is, with their saved addresses, to fill checkout in. */
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->buyerData($this->buyer($request))]);
+    }
+
+    public function quote(Request $request): JsonResponse
+    {
+        $validated = $request->validate($this->cartRules());
+
+        return response()->json(['data' => $this->checkout->quote($validated['lines'], $validated['delivery_area_id'] ?? null, $validated['shops'] ?? [])]);
+    }
+
+    public function place(Request $request): JsonResponse
+    {
+        $buyer = $this->buyer($request);
+        $validated = $request->validate([
+            ...$this->cartRules(),
+            'checkout_id' => ['required', 'ulid'],
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'street' => ['nullable', 'string', 'max:160'],
+            'directions' => ['nullable', 'string', 'max:300'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'source' => ['nullable', 'string', 'max:40'],
+            'referrer' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        ['order' => $order, 'created' => $created] = $this->checkout->place($buyer, $validated, VisitorOrigin::from($request));
+
+        return response()->json([
+            'message' => $created ? "Order {$order->number} placed." : "Order {$order->number} was already placed.",
+            'data' => new OrderResource($this->loadForBuyer($order)),
+        ], $created ? 201 : 200);
+    }
+
+    /** The token's orders, newest first. */
+    public function mine(Request $request): JsonResponse
+    {
+        $buyer = $this->buyer($request);
+        $orders = Order::query()->where('buyer_id', $buyer->id)->with($this->buyerRelations())
+            ->orderByDesc('created_at')->orderBy('id', 'desc')->paginate(5);
+
+        return OrderResource::collection($orders)->response();
+    }
+
+    public function show(Request $request, string $number): OrderResource
+    {
+        $buyer = $this->buyer($request);
+        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+
+        return new OrderResource($this->loadForBuyer($order));
+    }
+
+    /** Anyone with the phone and the number may follow an order; the address stays out. */
+    public function track(Request $request): OrderResource
+    {
+        $validated = $request->validate(['phone' => ['required', 'string', 'max:20'], 'number' => ['required', 'string', 'max:20']]);
+        $phone = Phone::international($validated['phone']);
+        $order = $phone === null ? null : Order::query()->where('number', mb_strtoupper(trim($validated['number'])))->where('buyer_phone', $phone)->first();
+        if ($order === null) {
+            throw ValidationException::withMessages(['number' => ['No order has that number and phone. Check both and try again.']]);
+        }
+
+        return (new OrderResource($this->loadForBuyer($order)))->brief();
+    }
+
+    /** The buyer cancels one shop's part while the shop has not confirmed it. */
+    public function cancel(Request $request, string $number, int $sequence): OrderResource
+    {
+        $buyer = $this->buyer($request);
+        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $part = $order->shopOrders()->where('sequence', $sequence)->firstOrFail();
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null;
+
+        if ($part->status !== ShopOrderStatus::Placed) {
+            throw ValidationException::withMessages(['status' => ["{$part->shop->name} has confirmed it, so it can no longer be cancelled here. Call the shop."]]);
+        }
+        $this->fulfilment->move($part, ShopOrderStatus::Cancelled, OrderActor::Buyer, reason: $reason);
+
+        return new OrderResource($this->loadForBuyer($order->refresh()));
+    }
+
+    /** @return array<string, mixed> */
+    private function cartRules(): array
+    {
+        return [
+            'lines' => ['required', 'array', 'min:1', 'max:'.Checkout::MAX_LINES],
+            'lines.*.variant_id' => ['required', 'string', 'distinct', 'max:26'],
+            'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'delivery_area_id' => ['nullable', 'string', 'max:26'],
+            'shops' => ['sometimes', 'array', 'max:'.Checkout::MAX_LINES],
+            'shops.*.fulfilment' => ['nullable', Rule::enum(Fulfilment::class)],
+            'shops.*.payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],
+        ];
+    }
+
+    private function buyer(Request $request): Buyer
+    {
+        $buyer = $this->phones->buyerFrom($request->header(BuyerRateLimits::BUYER_TOKEN_HEADER));
+        abort_if($buyer === null, 401, 'Confirm your phone number to go on.');
+
+        return $buyer;
+    }
+
+    /** @return array<string, mixed> */
+    private function buyerData(Buyer $buyer): array
+    {
+        return [
+            'phone' => Phone::local($buyer->phone),
+            'name' => $buyer->name,
+            'email' => $buyer->email,
+            'addresses' => $buyer->addresses()->with('area.parent')->orderByDesc('last_used_at')->orderBy('id', 'desc')->limit(5)->get()
+                ->map(fn (BuyerAddress $a) => [
+                    'id' => $a->id,
+                    'delivery_area_id' => $a->delivery_area_id,
+                    'area' => $a->area->fullName(),
+                    'street' => $a->street,
+                    'directions' => $a->directions,
+                ])->values(),
+        ];
+    }
+
+    /** @return array<int|string, mixed> */
+    private function buyerRelations(): array
+    {
+        return ['shopOrders.shop', 'shopOrders.location', 'shopOrders.changes', 'shopOrders.items.product.photos' => fn (Builder $q) => $q->limit(1)];
+    }
+
+    private function loadForBuyer(Order $order): Order
+    {
+        return $order->load($this->buyerRelations());
+    }
+}

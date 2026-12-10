@@ -27,6 +27,12 @@ class VendorPolicy
         return $user->can('run shops') && $vendor->isOwnedBy($user);
     }
 
+    /** Its boda riders (D7): any of its people, Owner or Staff, since either sends orders out. */
+    public function manageRiders(User $user, Vendor $vendor): bool
+    {
+        return $user->can('run shops') && $vendor->roleOf($user) !== null;
+    }
+
     /** Approve, reject, suspend, reinstate. */
     public function review(User $user, Vendor $vendor): bool
     {

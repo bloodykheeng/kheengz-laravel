@@ -27,6 +27,10 @@ Buyers have no account, so the audit trail alone would not let a report count sa
 `ip`, `country`, `region`, `city`, `device`, `platform`, `browser`, and **how the buyer arrived**:
 `source` (the share link's source: WhatsApp, TikTok, Facebook, QR poster, direct) and `referrer`.
 
+Built in step 5 ([orders.md](orders.md)): `App\Support\VisitorOrigin` reads the IP, device (phone, tablet,
+desktop), platform, browser, `source` and `referrer` from the request; `App\Jobs\LocateOrder` fills the place
+on the queue through `App\Support\IpPlace`, the same lookup the audit trail uses.
+
 The same columns go on a vendor's sign-up. Reports: sales by country / region / city, by source, by
 device. Where a place cannot be worked out the columns stay empty, never guessed.
 

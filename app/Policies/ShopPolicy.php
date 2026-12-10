@@ -39,6 +39,15 @@ class ShopPolicy
         return $user->can('run shops') && $shop->status->allowsCatalogueEdits() && $shop->isRunBy($user);
     }
 
+    /**
+     * Its orders and delivery (docs/orders.md): anyone who runs it, in any status, so a shop suspended or closed
+     * with orders still open can finish them.
+     */
+    public function fulfil(User $user, Shop $shop): bool
+    {
+        return $user->can('run shops') && $shop->isRunBy($user);
+    }
+
     /** Send for review, close: the vendor's Owner. */
     public function own(User $user, Shop $shop): bool
     {

@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Enums\Fulfilment;
+use App\Enums\OrderActor;
+use App\Enums\ShopOrderStatus;
+use App\Models\ShopOrder;
+use App\Models\ShopOrderStatusChange;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A shop order as its shop and Kheengz see it (dashboard), with the buyer and the address to deliver to. The buyer's
+ * own view is OrderResource. docs/orders.md.
+ *
+ * @mixin ShopOrder
+ */
+class ShopOrderResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        $order = $this->order;
+
+        return [
+            'id' => $this->id,
+            'reference' => $this->reference(),
+            'order_number' => $order->number,
+            'sequence' => $this->sequence,
+            'status' => $this->status->value,
+            'next' => array_map(fn (ShopOrderStatus $s) => $s->value, $this->status->next($this->fulfilment)),
+            'fulfilment' => $this->fulfilment->value,
+            'payment_method' => $this->payment_method->value,
+            'delivery_fee' => $this->delivery_fee,
+            'usual_time' => $this->usual_time,
+            'items_total' => $this->items_total,
+            'total' => $this->total,
+            'items_count' => $this->whenCounted('items'),
+            'confirm_by' => $this->status === ShopOrderStatus::Placed ? $this->confirmBy()->toISOString() : null,
+            'reminded_at' => $this->reminded_at,
+            'rider' => $this->rider_name === null ? null : ['id' => $this->rider_id, 'name' => $this->rider_name, 'phone' => $this->rider_phone],
+            'shop' => $this->whenLoaded('shop', fn () => ['id' => $this->shop->id, 'name' => $this->shop->name, 'slug' => $this->shop->slug, 'vendor_id' => $this->shop->vendor_id]),
+            'location' => $this->whenLoaded('location', fn () => ['id' => $this->location->id, 'name' => $this->location->name, 'address' => $this->location->address, 'area' => $this->location->area]),
+            'buyer' => [
+                'name' => $order->buyer_name,
+                'phone' => $order->buyer_phone,
+                'email' => $order->buyer_email,
+            ],
+            'delivery' => $this->fulfilment === Fulfilment::Delivery ? [
+                'area' => $order->delivery_area_name,
+                'street' => $order->street,
+                'directions' => $order->directions,
+                'latitude' => $order->latitude,
+                'longitude' => $order->longitude,
+            ] : null,
+            'note' => $order->note,
+            'items' => OrderItemResource::collection($this->whenLoaded('items')),
+            'changes' => $this->whenLoaded('changes', fn () => $this->changes->map(fn (ShopOrderStatusChange $c) => [
+                'id' => $c->id,
+                'from' => $c->from_status?->value,
+                'to' => $c->to_status->value,
+                'actor' => $c->actor->value,
+                'by' => $c->actor === OrderActor::Shop || $c->actor === OrderActor::Kheengz ? $c->user?->name : null,
+                'reason' => $c->reason,
+                'at' => $c->created_at,
+            ])->values()),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

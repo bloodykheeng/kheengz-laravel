@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\RateLimiter;
  */
 final class BuyerRateLimits
 {
+    /** Where a buyer's browser sends the token it got for confirming its phone (App\Services\BuyerPhone). */
+    public const BUYER_TOKEN_HEADER = 'X-Buyer-Token';
+
     /** Per minute. A crowded network sharing one address is still far below these. */
     public const READS_PER_IP = 6000;
 
@@ -63,7 +66,8 @@ final class BuyerRateLimits
 
     /**
      * Who is asking, as the request says: a phone number typed (the buyer's own, or the one the
-     * prompt goes to), else an email typed, else the order's reference, else a code's token.
+     * prompt goes to), else an email typed, else the buyer's token, else the order's reference or number, else a
+     * code's token.
      * The IP only when the request names nobody.
      */
     public static function who(Request $request): string
@@ -80,7 +84,13 @@ final class BuyerRateLimits
             return 'email:'.$email;
         }
 
-        foreach (['reference', 'token'] as $parameter) {
+        // A buyer who confirmed their phone (D40) carries a token: one person, however many tabs.
+        $buyerToken = (string) $request->header(self::BUYER_TOKEN_HEADER);
+        if ($buyerToken !== '') {
+            return 'buyer:'.hash('sha256', $buyerToken);
+        }
+
+        foreach (['reference', 'number', 'token'] as $parameter) {
             $value = $request->route($parameter);
             if (is_string($value) && $value !== '') {
                 return "{$parameter}:{$value}";

@@ -36,6 +36,8 @@ class RolesAndPermissionsSeeder extends Seeder
         // until the Admin gives Staff `manage vendors` on the Roles screen.
         $staff = [
             'view vendors',
+            // Every shop's orders, to answer a buyer who calls (D40). Moving them on is the shop's.
+            'view orders',
         ];
 
         // A vendor's people (Owner or Staff of a vendor, D26): their own vendor and shops only,
@@ -58,6 +60,9 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage vendors',
             // The category tree, attributes, units, and answering shops' category requests (D32).
             'manage catalogue',
+            // Cancel any shop order as Kheengz (a shop that cannot be reached), and keep the delivery areas list (D40).
+            'manage orders',
+            'manage delivery areas',
         ];
 
         $rolesWithPermissions = [

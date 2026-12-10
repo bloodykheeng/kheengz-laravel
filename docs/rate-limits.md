@@ -26,7 +26,11 @@ order's `{reference}` in the route, else a code's `{token}`, else the IP.
 Signed-in routes: `throttle:240,1` per account; sign-in and reset: `throttle:20,1`; resending an email
 code: `throttle:3,1`.
 
-The storefront routes that use these arrive with the storefront and orders modules (Phase 1); each
-route group names its limiter (`throttle:shop-reads`, ...). Refusals are one plain sentence, never a
+"Per person" is, in this order: the phone typed (`phone`, `payment_phone`), an email typed, the buyer token
+(`X-Buyer-Token`, hashed; [orders.md](orders.md)), the order's reference or number, a code's token; the IP only
+when the request names nobody. The buying routes (`routes/api.php`, "Buying") name their limiter per route:
+delivery areas and quotes `shop-reads`; sending a code `otp-codes`; confirming it, placing, tracking by phone
+and cancelling `buyer-writes`; reading the buyer and their orders `order-follow`. The storefront pages
+themselves are served from the Next cache and still use `throttle:180,1`. Refusals are one plain sentence, never a
 stack of headers: "The shop is very busy right now..." for the IP ceiling, "That was a lot of tries..."
 for one person.

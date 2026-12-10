@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\AttributeInputType;
+use App\Models\Buyer;
 use App\Models\Category;
+use App\Models\DeliveryArea;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductAttribute;
@@ -10,7 +12,9 @@ use App\Models\Shop;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\BuyerPhone;
 use App\Services\ShopHomepage;
+use App\Services\StockLedger;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -125,4 +129,40 @@ function listedProduct(Shop $shop, string $categoryId, string $unitId, array $at
     ProductVariant::query()->create(['product_id' => $product->id, 'unit_id' => $unitId, 'price' => $price, 'track_stock' => false]);
 
     return $product;
+}
+
+/**
+ * A product on sale with one counted variant and `$onHand` pieces at the location (docs/stock.md).
+ */
+function stockedProduct(Shop $shop, Location $location, array $fx, string $name = 'Round Basin', int $price = 5000, string $onHand = '10', array $attributes = []): ProductVariant
+{
+    $product = Product::factory()->onSale()->create(['shop_id' => $shop->id, 'category_id' => $fx['basins']->id, 'name' => $name, ...$attributes]);
+    $variant = ProductVariant::query()->create(['product_id' => $product->id, 'unit_id' => $fx['piece']->id, 'price' => $price, 'track_stock' => true]);
+    if ((float) $onHand > 0) {
+        app(StockLedger::class)->receive($variant, $location, $onHand, 'Opening stock', $shop->vendor->members()->firstOrFail());
+    }
+
+    return $variant->refresh();
+}
+
+/**
+ * Kampala > Ntinda, and the shop delivering there (fee 5,000; pay on delivery up to `$podUpTo`).
+ *
+ * @return array{region: DeliveryArea, area: DeliveryArea}
+ */
+function servedArea(Shop $shop, int $fee = 5000, bool $pod = true, ?int $podUpTo = null, string $name = 'Ntinda'): array
+{
+    $region = DeliveryArea::query()->firstOrCreate(['parent_id' => null, 'name' => 'Kampala']);
+    $area = DeliveryArea::query()->firstOrCreate(['parent_id' => $region->id, 'name' => $name]);
+    $shop->deliveryAreas()->create(['delivery_area_id' => $area->id, 'fee' => $fee, 'usual_time' => 'Same day', 'allows_pay_on_delivery' => $pod, 'pay_on_delivery_up_to' => $podUpTo]);
+
+    return ['region' => $region, 'area' => $area];
+}
+
+/** A buyer who confirmed their phone, and the token their browser keeps (D40). */
+function buyerToken(string $phone = '256772123456'): string
+{
+    $buyer = Buyer::query()->firstOrCreate(['phone' => $phone], ['phone_confirmed_at' => now()]);
+
+    return app(BuyerPhone::class)->issue($buyer);
 }

@@ -10,6 +10,7 @@ One topic per file, updated in the same change as the code it describes. The wor
 | [catalogue.md](catalogue.md) | Categories, attributes, units, category requests, shop sections, products, variants, price breaks, photos | Kheengz |
 | [stock.md](stock.md) | Stock per variant per location, movements, holds for orders, running low | Kheengz |
 | [storefront.md](storefront.md) | What is on sale, a shop's look and homepage blocks, the public storefront, filters, search, stock states | Kheengz |
+| [orders.md](orders.md) | Delivery areas, the buyer's phone code and token, checkout, shop orders and their steps, riders, the 2 h / 24 h clock, who hears what | Kheengz |
 | [visitor-origin.md](visitor-origin.md) | Country, region, IP and device on the audit trail and on orders | Kheengz |
 | [rate-limits.md](rate-limits.md) | Buyer limits per person, not per IP | GiftNest, rewritten |
 | [reference-numbers.md](reference-numbers.md) | Order and payout numbers from `SerialCounter`, never reused | Alpha |

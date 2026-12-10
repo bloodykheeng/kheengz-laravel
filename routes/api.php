@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\V1\ActivityLogsController;
 use App\Http\Controllers\Api\V1\AuthCheckController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BuyerOrderController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CategoryRequestController;
+use App\Http\Controllers\Api\V1\DeliveryAreaController;
 use App\Http\Controllers\Api\V1\EmailTestController;
 use App\Http\Controllers\Api\V1\EmailVerificationController;
 use App\Http\Controllers\Api\V1\JobController;
@@ -16,10 +18,13 @@ use App\Http\Controllers\Api\V1\PlatformSettingsController;
 use App\Http\Controllers\Api\V1\ProductAttributeController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductPhotoController;
+use App\Http\Controllers\Api\V1\RiderController;
 use App\Http\Controllers\Api\V1\RolesAndPermissionsController;
 use App\Http\Controllers\Api\V1\ShopController;
+use App\Http\Controllers\Api\V1\ShopDeliveryController;
 use App\Http\Controllers\Api\V1\ShopHomeSectionController;
 use App\Http\Controllers\Api\V1\ShopLookController;
+use App\Http\Controllers\Api\V1\ShopOrderController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\ShopSectionController;
 use App\Http\Controllers\Api\V1\StockController;
@@ -63,6 +68,23 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::get('shops/{slug}', [StorefrontController::class, 'shop'])->name('shops.show');
         Route::get('shops/{slug}/products', [StorefrontController::class, 'shopProducts'])->name('shops.products');
         Route::get('shops/{slug}/products/{productSlug}', [StorefrontController::class, 'shopProduct'])->name('shops.product');
+    });
+
+    // ── Buying, for buyers with no account (D33, D40; docs/orders.md) ──────────
+    // Limited per person (the phone typed, the buyer token), with a high ceiling per IP (docs/rate-limits.md).
+    Route::prefix('public')->name('public.')->group(function () {
+        Route::get('delivery-areas', [BuyerOrderController::class, 'deliveryAreas'])->middleware('throttle:shop-reads')->name('delivery-areas');
+        Route::post('checkout/quote', [BuyerOrderController::class, 'quote'])->middleware('throttle:shop-reads')->name('checkout.quote');
+        Route::post('phone-codes', [BuyerOrderController::class, 'startCode'])->middleware('throttle:otp-codes')->name('phone-codes.start');
+        Route::post('phone-codes/{token}/resend', [BuyerOrderController::class, 'resendCode'])->middleware('throttle:otp-codes')->name('phone-codes.resend');
+        Route::post('phone-codes/{token}/confirm', [BuyerOrderController::class, 'confirmCode'])->middleware('throttle:buyer-writes')->name('phone-codes.confirm');
+        Route::get('buyer', [BuyerOrderController::class, 'me'])->middleware('throttle:order-follow')->name('buyer');
+        Route::post('orders', [BuyerOrderController::class, 'place'])->middleware('throttle:buyer-writes')->name('orders.place');
+        Route::get('orders', [BuyerOrderController::class, 'mine'])->middleware('throttle:order-follow')->name('orders.mine');
+        // Per phone typed: guessing numbers for one phone runs into the limit at once.
+        Route::post('orders/track', [BuyerOrderController::class, 'track'])->middleware('throttle:buyer-writes')->name('orders.track');
+        Route::get('orders/{number}', [BuyerOrderController::class, 'show'])->middleware('throttle:order-follow')->name('orders.show');
+        Route::post('orders/{number}/parts/{sequence}/cancel', [BuyerOrderController::class, 'cancel'])->whereNumber('sequence')->middleware('throttle:buyer-writes')->name('orders.cancel');
     });
 
     // ── Signed in ───────────────────────────────────────────────────────────
@@ -260,6 +282,32 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::middleware('can:moderate,product')->group(function () {
             Route::post('products/{product}/block', [ProductController::class, 'block'])->name('products.block');
             Route::post('products/{product}/unblock', [ProductController::class, 'unblock'])->name('products.unblock');
+        });
+
+        // ── Orders and delivery (D7, D40; docs/orders.md) ───────────────────────
+        // A shop's people move their own shops' orders on; Kheengz sees all (`view orders`) and may cancel
+        // one (`manage orders`): the controller decides which the caller is.
+        Route::get('shop-orders', [ShopOrderController::class, 'index'])->middleware('can:viewAny,App\Models\ShopOrder')->name('shop-orders.index');
+        Route::get('shop-orders/{shopOrder}', [ShopOrderController::class, 'show'])->middleware('can:view,shopOrder')->name('shop-orders.show');
+        Route::post('shop-orders/{shopOrder}/status', [ShopOrderController::class, 'status'])->middleware('can:view,shopOrder')->name('shop-orders.status');
+
+        Route::get('vendors/{vendor}/riders', [RiderController::class, 'index'])->middleware('can:view,vendor')->name('riders.index');
+        Route::post('vendors/{vendor}/riders', [RiderController::class, 'store'])->middleware('can:manageRiders,vendor')->name('riders.store');
+        Route::middleware('can:run shops')->group(function () {
+            Route::put('riders/{rider}', [RiderController::class, 'update'])->name('riders.update');
+            Route::delete('riders/{rider}', [RiderController::class, 'destroy'])->name('riders.destroy');
+        });
+
+        Route::get('shops/{shop}/delivery', [ShopDeliveryController::class, 'show'])->middleware('can:view,shop')->name('shop-delivery.show');
+        Route::put('shops/{shop}/delivery', [ShopDeliveryController::class, 'update'])->middleware('can:manageCatalogue,shop')->name('shop-delivery.update');
+
+        // The one list of areas: read by everyone who sets delivery up, kept by the Admin.
+        Route::get('delivery-areas', [DeliveryAreaController::class, 'index'])->name('delivery-areas.index');
+        Route::middleware('can:manage delivery areas')->group(function () {
+            Route::post('delivery-areas', [DeliveryAreaController::class, 'store'])->name('delivery-areas.store');
+            Route::put('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'update'])->name('delivery-areas.update');
+            Route::post('delivery-areas/{deliveryArea}/move', [DeliveryAreaController::class, 'move'])->name('delivery-areas.move');
+            Route::delete('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'destroy'])->name('delivery-areas.destroy');
         });
 
         // Platform settings (D23, D28, D34)

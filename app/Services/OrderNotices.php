@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\Fulfilment;
+use App\Enums\OrderActor;
+use App\Enums\PaymentMethod;
+use App\Enums\ShopOrderStatus;
+use App\Jobs\SendSmsJob;
+use App\Models\Order;
+use App\Models\ShopOrder;
+use App\Notifications\OrderCancelled;
+use App\Notifications\OrderNeedsConfirming;
+use App\Notifications\OrderPlaced;
+use App\Support\Phone;
+use Illuminate\Support\Facades\Notification;
+
+/**
+ * Who hears about an order and how (D40; docs/orders.md). The buyer has no account, so they hear by SMS at each
+ * step that asks something of them; the shop hears in the bell (its people) and by SMS to the shop's phone when an
+ * order lands or waits. Everything is queued, so placing or moving an order never waits on a gateway.
+ */
+class OrderNotices
+{
+    public function placed(Order $order): void
+    {
+        $shops = $order->shopOrders->map(fn (ShopOrder $s) => $s->shop->name)->implode(', ');
+        $this->sms($order->buyer_phone, "Kheengz: we got your order {$order->number} from {$shops}, UGX ".number_format($order->total).'. The shop will confirm it soon. Track it: '.$this->trackLink($order));
+
+        foreach ($order->shopOrders as $shopOrder) {
+            Notification::send($shopOrder->shop->people(), new OrderPlaced($shopOrder));
+            $this->sms($shopOrder->shop->phone, "Kheengz: new order {$shopOrder->reference()}, UGX ".number_format($shopOrder->total).'. Confirm it within '.ShopOrder::CANCEL_AFTER_HOURS.' hours: '.$this->dashboardLink($shopOrder));
+        }
+    }
+
+    /** After a shop order moved on: the buyer hears what it means for them, the shop hears when it did not do it. */
+    public function moved(ShopOrder $shopOrder, ShopOrderStatus $to, OrderActor $by, ?string $reason): void
+    {
+        $order = $shopOrder->order;
+        $ref = $shopOrder->reference();
+        $shop = $shopOrder->shop->name;
+        $toPay = $shopOrder->payment_method === PaymentMethod::OnDelivery ? ' Pay UGX '.number_format($shopOrder->total).($shopOrder->fulfilment === Fulfilment::Delivery ? ' on delivery.' : ' when you collect.') : '';
+
+        $message = match ($to) {
+            ShopOrderStatus::Confirmed => "Kheengz: {$shop} confirmed your order {$ref}.".($shopOrder->fulfilment === Fulfilment::Delivery && $shopOrder->usual_time ? " It usually arrives in {$shopOrder->usual_time}." : ' We will tell you when it is ready to collect.'),
+            ShopOrderStatus::OutForDelivery => "Kheengz: your order {$ref} from {$shop} is on its way with {$shopOrder->rider_name}, ".Phone::local($shopOrder->rider_phone).".{$toPay}",
+            ShopOrderStatus::ReadyForCollection => "Kheengz: your order {$ref} is ready to collect at {$shop}, {$shopOrder->location->name}, {$shopOrder->location->address}.{$toPay}",
+            ShopOrderStatus::Cancelled => match ($by) {
+                OrderActor::Buyer => null,
+                OrderActor::Automatic => "Kheengz: {$shop} did not confirm your order {$ref} in time, so it is cancelled. Sorry.",
+                default => "Kheengz: {$shop} cannot fill your order {$ref}, so it is cancelled.".($reason ? " Reason: {$reason}" : ''),
+            },
+            default => null,
+        };
+        if ($message !== null) {
+            $this->sms($order->buyer_phone, $message);
+        }
+
+        if ($to === ShopOrderStatus::Cancelled && $by !== OrderActor::Shop) {
+            Notification::send($shopOrder->shop->people(), new OrderCancelled($shopOrder, $by, $reason));
+        }
+    }
+
+    public function reminder(ShopOrder $shopOrder): void
+    {
+        Notification::send($shopOrder->shop->people(), new OrderNeedsConfirming($shopOrder));
+        $this->sms($shopOrder->shop->phone, "Kheengz: order {$shopOrder->reference()} is still waiting. Confirm it or it is cancelled after ".ShopOrder::CANCEL_AFTER_HOURS.' hours: '.$this->dashboardLink($shopOrder));
+    }
+
+    public function trackLink(Order $order): string
+    {
+        return rtrim((string) config('app.frontend_url'), '/').'/track?order='.$order->number;
+    }
+
+    private function dashboardLink(ShopOrder $shopOrder): string
+    {
+        return rtrim((string) config('app.frontend_url'), '/')."/dashboard/orders/{$shopOrder->id}";
+    }
+
+    private function sms(?string $phone, string $message): void
+    {
+        if (filled($phone)) {
+            SendSmsJob::dispatch((string) $phone, $message)->afterCommit();
+        }
+    }
+}

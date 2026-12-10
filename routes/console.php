@@ -17,3 +17,6 @@ Schedule::command('activitylog:clean')->daily()->at('01:30');
 // Where an IP is: DB-IP City Lite comes out early each month (docs/visitor-origin.md). Its free
 // licence expects the current file, and an old one places newly reassigned addresses wrongly.
 Schedule::command('location:update')->monthlyOn(3, '02:00')->withoutOverlapping();
+
+// Orders a shop has not confirmed (D40, docs/orders.md): a reminder at 2 hours, cancelled at 24 with the stock released.
+Schedule::command('orders:follow-up')->everyFiveMinutes()->withoutOverlapping();
