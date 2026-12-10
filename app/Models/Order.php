@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -65,7 +66,29 @@ class Order extends Model
             return 'Completed';
         }
 
+        if ($statuses->contains(ShopOrderStatus::AwaitingPayment) && ! $statuses->contains(fn (ShopOrderStatus $s) => $s->isOpen() && $s !== ShopOrderStatus::AwaitingPayment)) {
+            return 'Awaiting payment';
+        }
+
         return $statuses->contains(fn (ShopOrderStatus $s) => $s->isOpen()) ? 'In progress' : 'Closed';
+    }
+
+    /** What is still to pay online: the parts awaiting payment. */
+    public function toPayOnline(): int
+    {
+        return (int) $this->shopOrders->filter(fn (ShopOrder $s) => $s->status === ShopOrderStatus::AwaitingPayment)->sum('total');
+    }
+
+    /** @return HasMany<Payment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /** @return HasOne<Payment, $this> */
+    public function latestPayment(): HasOne
+    {
+        return $this->hasOne(Payment::class)->latestOfMany();
     }
 
     /** @return BelongsTo<Buyer, $this> */

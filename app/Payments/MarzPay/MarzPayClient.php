@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Our own thin client for MarzPay's Merchant API (D6; workspace docs/marzpay.md). Only the calls a
- * step needs are here; collections and payouts join it with step 6, behind the PaymentGateway
- * interface. Every MarzPay call in the app goes through this class.
+ * Our own thin client for MarzPay's Merchant API (D6; workspace docs/marzpay.md): bank checks, collections,
+ * payouts and the balance. App\Payments\Gateways\MarzPayGateway translates its answers. Every MarzPay call in the
+ * app goes through this class.
  *
  * Auth is HTTP Basic with the key and secret on every endpoint, bank transfers included: their OpenAPI
  * spec sets `security: BasicAuth` globally with no exception, as does their main docs page. One example on
@@ -75,6 +75,74 @@ class MarzPayClient
             bankCode: isset($data['bank_code']) ? (string) $data['bank_code'] : null,
             reason: $valid ? null : (string) ($data['status_description'] ?? $response->json('message', 'The bank did not recognise this account.')),
         );
+    }
+
+    /**
+     * Ask for a collection (POST /collect-money): a Mobile Money prompt, or the card page. A refusal (a number
+     * MarzPay will not prompt, an amount out of range) comes back as the response, for the gateway to explain.
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws GatewayUnavailable
+     */
+    public function collect(array $body): Response
+    {
+        return $this->send(fn (PendingRequest $http) => $http->post('/collect-money', $body), acceptClientErrors: true);
+    }
+
+    /**
+     * One collection as MarzPay holds it (GET /collect-money/{uuid}), or null when it does not know it.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws GatewayUnavailable
+     */
+    public function collection(string $uuid): ?array
+    {
+        $response = $this->send(fn (PendingRequest $http) => $http->get('/collect-money/'.rawurlencode($uuid)), acceptClientErrors: true);
+
+        return $response->successful() ? (array) $response->json('data', []) : null;
+    }
+
+    /**
+     * Pay a Mobile Money number (POST /send-money).
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws GatewayUnavailable
+     */
+    public function sendMoney(array $body): Response
+    {
+        return $this->send(fn (PendingRequest $http) => $http->post('/send-money', $body), acceptClientErrors: true);
+    }
+
+    /**
+     * Pay a bank account (POST /bank-transfer). Only one may be pending at a time on the account.
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws GatewayUnavailable
+     */
+    public function bankTransfer(array $body): Response
+    {
+        return $this->send(fn (PendingRequest $http) => $http->post('/bank-transfer', $body), acceptClientErrors: true);
+    }
+
+    /**
+     * What the Kheengz wallet holds (GET /balance), for the Admin's money overview.
+     *
+     * @throws GatewayUnavailable
+     */
+    public function balance(): int
+    {
+        $data = (array) $this->send(fn (PendingRequest $http) => $http->get('/balance'))->json('data', []);
+        $raw = data_get($data, 'balance.raw') ?? data_get($data, 'available_balance.raw') ?? data_get($data, 'balance') ?? data_get($data, 'available_balance');
+
+        if (! is_numeric($raw)) {
+            throw new GatewayUnavailable('MarzPay answered the balance without one.');
+        }
+
+        return (int) round((float) $raw);
     }
 
     /**

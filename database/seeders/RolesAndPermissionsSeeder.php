@@ -38,6 +38,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'view vendors',
             // Every shop's orders, to answer a buyer who calls (D40). Moving them on is the shop's.
             'view orders',
+            // Every payment, payout, refund and shop balance (D41), to answer a buyer or a vendor about money.
+            'view payments',
         ];
 
         // A vendor's people (Owner or Staff of a vendor, D26): their own vendor and shops only,
@@ -63,6 +65,8 @@ class RolesAndPermissionsSeeder extends Seeder
             // Cancel any shop order as Kheengz (a shop that cannot be reached), and keep the delivery areas list (D40).
             'manage orders',
             'manage delivery areas',
+            // Record refunds, send failed payouts again, pay a shop out now, put a ledger mistake right (D41).
+            'manage payments',
         ];
 
         $rolesWithPermissions = [

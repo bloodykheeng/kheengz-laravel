@@ -33,17 +33,30 @@ return new class extends Migration
             $table->string('rider_name', 80)->nullable();
             $table->string('rider_phone', 20)->nullable();
 
+            // When the shop was told: at ordering for pay on delivery, when the payment landed for a part paid online
+            // (D41). Its 24 hours to confirm count from here. Null while it awaits payment.
+            $table->timestamp('placed_at')->nullable();
             $table->timestamp('reminded_at')->nullable();          // the 2-hour reminder to confirm (D40)
+
+            // Paid online (D41): when the payment landed. Cancelled or returned after that, the buyer is owed the
+            // part back until the Admin records the refund sent from the wallet.
+            $table->timestamp('paid_at')->nullable();
+            $table->unsignedBigInteger('refund_due')->default(0);
+            $table->timestamp('refunded_at')->nullable();
+            $table->string('refund_reference', 80)->nullable();
+            $table->ulid('refunded_by')->nullable();
             $table->timestamps();
 
             $table->unique(['order_id', 'sequence']);
             $table->index(['shop_id', 'status', 'created_at']);
             $table->index(['status', 'created_at']);
+            $table->index(['status', 'placed_at']);
 
             $table->foreign('order_id')->references('id')->on('orders')->onDelete('restrict');
             $table->foreign('shop_id')->references('id')->on('shops')->onDelete('restrict');
             $table->foreign('location_id')->references('id')->on('locations')->onDelete('restrict');
             $table->foreign('rider_id')->references('id')->on('riders')->onDelete('restrict');
+            $table->foreign('refunded_by')->references('id')->on('users')->onDelete('restrict');
         });
     }
 

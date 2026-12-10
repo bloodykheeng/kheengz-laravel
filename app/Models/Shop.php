@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -34,6 +35,12 @@ use Illuminate\Support\Facades\Storage;
  * @property int|null $commission_bps
  * @property int|null $debt_limit_amount
  * @property int|null $debt_limit_days
+ * @property bool $allows_pickup
+ * @property bool $accepts_mobile_money
+ * @property bool $accepts_card
+ * @property Carbon|null $owing_since
+ * @property Carbon|null $debt_hidden_at
+ * @property Carbon|null $debt_warned_at
  * @property string|null $logo_path
  * @property string|null $banner_path
  * @property string|null $brand_primary
@@ -74,6 +81,8 @@ class Shop extends Model implements HasSnapshotSchema
         'approved_by',
         'payout_destination_id',
         'allows_pickup',
+        'accepts_mobile_money',
+        'accepts_card',
         'commission_bps',
         'debt_limit_amount',
         'debt_limit_days',
@@ -95,6 +104,11 @@ class Shop extends Model implements HasSnapshotSchema
             'status' => ShopStatus::class,
             'approved_at' => 'datetime',
             'allows_pickup' => 'boolean',
+            'accepts_mobile_money' => 'boolean',
+            'accepts_card' => 'boolean',
+            'owing_since' => 'datetime',
+            'debt_hidden_at' => 'datetime',
+            'debt_warned_at' => 'datetime',
             'commission_bps' => 'integer',
             'debt_limit_amount' => 'integer',
             'debt_limit_days' => 'integer',
@@ -116,6 +130,9 @@ class Shop extends Model implements HasSnapshotSchema
             'status' => ['label' => 'Status', 'type' => 'string'],
             'status_reason' => ['label' => 'Reason', 'type' => 'string'],
             'allows_pickup' => ['label' => 'Buyers may collect', 'type' => 'boolean'],
+            'accepts_mobile_money' => ['label' => 'Takes Mobile Money', 'type' => 'boolean'],
+            'accepts_card' => ['label' => 'Takes cards', 'type' => 'boolean'],
+            'debt_hidden_at' => ['label' => 'Hidden for what it owes', 'type' => 'datetime'],
             'commission_bps' => ['label' => 'Commission (basis points)', 'type' => 'number'],
             'debt_limit_amount' => ['label' => 'Debt limit (UGX)', 'type' => 'number'],
             'debt_limit_days' => ['label' => 'Debt limit (days)', 'type' => 'number'],
@@ -157,20 +174,21 @@ class Shop extends Model implements HasSnapshotSchema
     }
 
     /**
-     * Shops selling now (the query twin of isSelling): Active, of an Approved vendor.
+     * Shops selling now (the query twin of isSelling): Active, of an Approved vendor, not hidden for debt (D28).
      *
      * @param  Builder<Shop>  $query
      * @return Builder<Shop>
      */
     public function scopeSelling(Builder $query): Builder
     {
-        return $query->where('status', ShopStatus::Active)->whereHas('vendor', fn (Builder $v) => $v->where('status', VendorStatus::Approved));
+        return $query->where('status', ShopStatus::Active)->whereNull('debt_hidden_at')
+            ->whereHas('vendor', fn (Builder $v) => $v->where('status', VendorStatus::Approved));
     }
 
-    /** Selling now: an Active shop of an Approved vendor. */
+    /** Selling now: an Active shop of an Approved vendor, not hidden for what it owes. */
     public function isSelling(): bool
     {
-        return $this->status === ShopStatus::Active && $this->vendor->status === VendorStatus::Approved;
+        return $this->status === ShopStatus::Active && $this->debt_hidden_at === null && $this->vendor->status === VendorStatus::Approved;
     }
 
     /**
@@ -242,6 +260,18 @@ class Shop extends Model implements HasSnapshotSchema
     {
         return $this->vendor->members()->wherePivot('role', VendorMemberRole::Owner->value)->get()
             ->merge($this->staff()->get())->unique('id')->values();
+    }
+
+    /** @return HasMany<ShopLedgerEntry, $this> */
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(ShopLedgerEntry::class);
+    }
+
+    /** @return HasMany<Payout, $this> */
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(Payout::class);
     }
 
     /** @return HasMany<ShopReview, $this> */

@@ -46,11 +46,19 @@ return new class extends Migration
             // Buyers may collect from the shop's location instead of a delivery (D7, D40); its delivery areas are
             // in shop_delivery_areas.
             $table->boolean('allows_pickup')->default(true);
+            // How buyers may pay it online (D34, D41); pay on delivery is set per delivery area.
+            $table->boolean('accepts_mobile_money')->default(true);
+            $table->boolean('accepts_card')->default(false);
 
             // This shop's own terms when they differ from the platform's (D23, D28); null = the platform's.
             $table->unsignedInteger('commission_bps')->nullable();
             $table->unsignedInteger('debt_limit_amount')->nullable();
             $table->unsignedSmallInteger('debt_limit_days')->nullable();
+            // Since when its ledger has been below zero (the day limit counts from here), hidden from buyers for what
+            // it owes (D28, D41), and when it was warned: App\Services\ShopDebt keeps all three.
+            $table->timestamp('owing_since')->nullable();
+            $table->timestamp('debt_hidden_at')->nullable();
+            $table->timestamp('debt_warned_at')->nullable();
 
             $table->timestamps();
             $table->ulid('created_by')->nullable();

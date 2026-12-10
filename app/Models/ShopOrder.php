@@ -32,7 +32,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $rider_id
  * @property string|null $rider_name
  * @property string|null $rider_phone
+ * @property Carbon|null $placed_at
  * @property Carbon|null $reminded_at
+ * @property Carbon|null $paid_at
+ * @property int $refund_due
+ * @property Carbon|null $refunded_at
+ * @property string|null $refund_reference
+ * @property string|null $refunded_by
  * @property Carbon $created_at
  * @property-read Order $order
  * @property-read Shop $shop
@@ -51,7 +57,7 @@ class ShopOrder extends Model
 
     protected $fillable = [
         'order_id', 'sequence', 'shop_id', 'location_id', 'fulfilment', 'payment_method', 'status',
-        'delivery_fee', 'usual_time', 'items_total', 'total', 'rider_id', 'rider_name', 'rider_phone', 'reminded_at',
+        'delivery_fee', 'usual_time', 'items_total', 'total', 'rider_id', 'rider_name', 'rider_phone', 'placed_at', 'reminded_at',
     ];
 
     protected function casts(): array
@@ -64,7 +70,11 @@ class ShopOrder extends Model
             'delivery_fee' => 'integer',
             'items_total' => 'integer',
             'total' => 'integer',
+            'placed_at' => 'datetime',
             'reminded_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'refund_due' => 'integer',
+            'refunded_at' => 'datetime',
         ];
     }
 
@@ -77,7 +87,7 @@ class ShopOrder extends Model
     /** When it is cancelled if the shop has not confirmed it (D40). */
     public function confirmBy(): Carbon
     {
-        return $this->created_at->copy()->addHours(self::CANCEL_AFTER_HOURS);
+        return ($this->placed_at ?? $this->created_at)->copy()->addHours(self::CANCEL_AFTER_HOURS);
     }
 
     /**
@@ -122,6 +132,24 @@ class ShopOrder extends Model
     }
 
     /** @return HasMany<ShopOrderStatusChange, $this> */
+    /** Paid online and not yet refunded: what a cancel or return owes the buyer back (D41). */
+    public function isPaidOnline(): bool
+    {
+        return $this->payment_method->isOnline() && $this->paid_at !== null;
+    }
+
+    /** @return HasMany<ShopLedgerEntry, $this> */
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(ShopLedgerEntry::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function refundedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'refunded_by');
+    }
+
     public function changes(): HasMany
     {
         return $this->hasMany(ShopOrderStatusChange::class)->orderBy('created_at')->orderBy('id');

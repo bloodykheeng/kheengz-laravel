@@ -4,8 +4,6 @@ namespace App\Models;
 
 use App\Contracts\HasSnapshotSchema;
 use App\Enums\ProductStatus;
-use App\Enums\ShopStatus;
-use App\Enums\VendorStatus;
 use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -139,8 +137,8 @@ class Product extends Model implements HasSnapshotSchema
     }
 
     /**
-     * On sale to buyers now: Active, not taken down, in a shop that is open (Active) of an approved vendor.
-     * Debt hiding (D14, D28) joins with step 6.
+     * On sale to buyers now: Active, not taken down, in a shop that is selling (Shop::scopeSelling: open, of an
+     * approved vendor, not hidden for what it owes, D14 and D28).
      *
      * @param  Builder<Product>  $query
      * @return Builder<Product>
@@ -148,8 +146,7 @@ class Product extends Model implements HasSnapshotSchema
     public function scopeOnSale(Builder $query): Builder
     {
         return $query->where('products.status', ProductStatus::Active)->whereNull('products.blocked_at')
-            ->whereHas('shop', fn (Builder $shop) => $shop->where('status', ShopStatus::Active)
-                ->whereHas('vendor', fn (Builder $vendor) => $vendor->where('status', VendorStatus::Approved)));
+            ->whereHas('shop', fn (Builder $shop) => $shop->selling());
     }
 
     /** Taken down by Kheengz (D35): the vendor cannot put it back on sale until the Admin allows it. */

@@ -148,15 +148,15 @@ it('reminds a shop at two hours and cancels at twenty four', function () {
     ['part' => $part, 'owner' => $owner, 'variant' => $variant] = placedOrder();
 
     $this->travel(1)->hours();
-    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 0.');
+    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 0 not confirmed and 0 not paid.');
 
     $this->travel(2)->hours();
-    $this->artisan('orders:follow-up')->expectsOutput('Reminded 1, cancelled 0.');
-    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 0.');
+    $this->artisan('orders:follow-up')->expectsOutput('Reminded 1, cancelled 0 not confirmed and 0 not paid.');
+    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 0 not confirmed and 0 not paid.');
     Notification::assertSentTo($owner, OrderNeedsConfirming::class);
 
     $this->travel(ShopOrder::CANCEL_AFTER_HOURS)->hours();
-    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 1.');
+    $this->artisan('orders:follow-up')->expectsOutput('Reminded 0, cancelled 1 not confirmed and 0 not paid.');
 
     expect($part->refresh()->status)->toBe(ShopOrderStatus::Cancelled)
         ->and($part->changes->last()->actor->value)->toBe('Automatic')

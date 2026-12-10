@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Buyer;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Shop;
 use App\Models\User;
 use App\Models\Vendor;
@@ -90,6 +91,11 @@ class CleanupE2eAccounts extends Command
         $parts = $shop->shopOrders()->get();
         $orderIds = $parts->pluck('order_id')->unique();
 
+        // Its money first: the ledger points at payouts, payments and shop orders.
+        $shop->ledgerEntries()->delete();
+        $shop->payouts()->delete();
+        Payment::query()->where('shop_id', $shop->id)->delete();
+
         foreach ($parts as $part) {
             $part->items()->delete();
             $part->changes()->delete();
@@ -98,6 +104,7 @@ class CleanupE2eAccounts extends Command
 
         $orders = Order::query()->whereIn('id', $orderIds)->whereDoesntHave('shopOrders')->get();
         $buyerIds = $orders->pluck('buyer_id')->unique();
+        Payment::query()->whereIn('order_id', $orders->pluck('id'))->delete();
         $orders->each->delete();
 
         Buyer::query()->whereIn('id', $buyerIds)->whereDoesntHave('orders')->get()->each(function (Buyer $buyer) {

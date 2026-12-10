@@ -4,7 +4,7 @@ namespace App\Enums;
 
 /**
  * How a shop order is paid (D34). Pay on delivery is cash or Mobile Money to the rider, or at the counter when
- * collected; Mobile Money and card are paid online through Kheengz's gateways (step 6).
+ * collected; Mobile Money and card are paid online through Kheengz's gateways (D41; docs/payments.md).
  */
 enum PaymentMethod: string
 {

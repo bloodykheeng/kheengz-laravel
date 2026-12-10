@@ -68,9 +68,14 @@ it('offers pay on delivery only up to the area limit, and always at collection',
     ['area' => $area] = servedArea($shop, podUpTo: 150000);
     $line = [['variant_id' => $variant->id, 'quantity' => 2]];
 
+    // Over the limit, a buyer who asked for nothing is offered the first way open online instead.
     $delivered = $this->postJson('/api/v1/public/checkout/quote', ['lines' => $line, 'delivery_area_id' => $area->id])->json('data.shops.0');
     expect($delivered['payment_methods'][0]['available'])->toBeFalse()
-        ->and($delivered['problems'][0])->toContain('up to UGX 150,000');
+        ->and($delivered['payment_method'])->toBe('Mobile Money')
+        ->and($delivered['problems'])->toBe([]);
+
+    $asked = $this->postJson('/api/v1/public/checkout/quote', ['lines' => $line, 'delivery_area_id' => $area->id, 'shops' => [$shop->id => ['payment_method' => 'Pay on delivery']]])->json('data.shops.0');
+    expect($asked['problems'][0])->toContain('up to UGX 150,000');
 
     $collected = $this->postJson('/api/v1/public/checkout/quote', ['lines' => $line, 'delivery_area_id' => $area->id, 'shops' => [$shop->id => ['fulfilment' => 'Collect']]])->json('data');
     expect($collected['can_place'])->toBeTrue()

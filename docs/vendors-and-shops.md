@@ -69,7 +69,7 @@ and the screen refetches (dashboard-patterns "A decision someone else already ma
   `GET /shops/slug-availability?slug=` answers as the vendor types.
 - **Closing is never a way round a suspension**: a Suspended shop cannot be closed by its vendor.
 - **Debt is per shop** (D28, D31): only the shop that owes is hidden; the Admin sees every shop's figures
-  together. (The ledger arrives with step 6.)
+  together ([payments.md](payments.md): the shop ledger, the Admin's Money screens).
 - **Papers are private**: stored under `vendor-documents/{vendor}/` on the `local` disk, served by
   `GET /vendor-documents/{id}/file` only to the vendor's Owner and to reviewers, with `no-store`. An
   approved vendor's papers cannot be deleted, only replaced: the approval rested on them.
@@ -78,7 +78,7 @@ and the screen refetches (dashboard-patterns "A decision someone else already ma
 ## Payout destinations
 
 Where a vendor's money goes (D12). Added by an Owner, never edited: a change is a new destination, and
-each payout (step 6) will copy the details it used. `PayoutDestinations::add`:
+each payout copies the details it used ([payments.md](payments.md)). `PayoutDestinations::add`:
 
 - **Mobile Money**: the number's prefix decides the network (076 to 079 MTN; 070, 074, 075 Airtel), and it
   must be the network chosen. MarzPay has no name lookup for Mobile Money, so the name typed is compared.

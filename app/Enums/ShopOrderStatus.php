@@ -7,12 +7,14 @@ namespace App\Enums;
  * delivery, Delivered; a collection goes Placed, Confirmed, (Packed), Ready for collection, Collected. Packed is
  * optional. Cancelled is possible until it leaves the shop; Returned is a delivery the buyer refused or the rider
  * could not hand over. Stock is held while it is open, sold when it is delivered or collected, and released when it
- * is cancelled or returned. docs/orders.md.
+ * is cancelled or returned. A part paid online starts as Awaiting payment: its stock is held, but the shop is not
+ * told until the payment lands and it becomes Placed (D41). docs/orders.md.
  *
  * Stored as the string value, mirrored in the Next app's services/types/orders.ts.
  */
 enum ShopOrderStatus: string
 {
+    case AwaitingPayment = 'Awaiting payment';
     case Placed = 'Placed';
     case Confirmed = 'Confirmed';
     case Packed = 'Packed';
@@ -33,6 +35,7 @@ enum ShopOrderStatus: string
         $out = $fulfilment === Fulfilment::Delivery ? self::OutForDelivery : self::ReadyForCollection;
 
         return match ($this) {
+            self::AwaitingPayment => [self::Placed, self::Cancelled],
             self::Placed => [self::Confirmed, self::Cancelled],
             self::Confirmed => [self::Packed, $out, self::Cancelled],
             self::Packed => [$out, self::Cancelled],
@@ -56,7 +59,7 @@ enum ShopOrderStatus: string
     /** @return list<self> */
     public static function open(): array
     {
-        return [self::Placed, self::Confirmed, self::Packed, self::OutForDelivery, self::ReadyForCollection];
+        return [self::AwaitingPayment, self::Placed, self::Confirmed, self::Packed, self::OutForDelivery, self::ReadyForCollection];
     }
 
     /** Handed to the buyer: its stock is sold. */

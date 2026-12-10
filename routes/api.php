@@ -11,8 +11,10 @@ use App\Http\Controllers\Api\V1\EmailTestController;
 use App\Http\Controllers\Api\V1\EmailVerificationController;
 use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\LocationController;
+use App\Http\Controllers\Api\V1\MoneyController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OtpPasswordResetController;
+use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\PayoutDestinationController;
 use App\Http\Controllers\Api\V1\PlatformSettingsController;
 use App\Http\Controllers\Api\V1\ProductAttributeController;
@@ -24,6 +26,7 @@ use App\Http\Controllers\Api\V1\ShopController;
 use App\Http\Controllers\Api\V1\ShopDeliveryController;
 use App\Http\Controllers\Api\V1\ShopHomeSectionController;
 use App\Http\Controllers\Api\V1\ShopLookController;
+use App\Http\Controllers\Api\V1\ShopMoneyController;
 use App\Http\Controllers\Api\V1\ShopOrderController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\ShopSectionController;
@@ -60,6 +63,12 @@ Route::prefix('v1')->name('api.')->group(function () {
 
     // ── The storefront, for buyers with no account (D38; docs/storefront.md) ─
     // Read only, and only what is on sale. The Next server caches these pages, so most reads never get here.
+    // Results from the payment gateways (docs/payments.md): MarzPay signs its own; OlyCash's URL carries a token.
+    Route::middleware('throttle:120,1')->group(function () {
+        Route::post('webhooks/marzpay', [PaymentWebhookController::class, 'marzpay'])->name('webhooks.marzpay');
+        Route::post('webhooks/olycash/{paymentId}/{token}', [PaymentWebhookController::class, 'olycash'])->name('webhooks.olycash');
+    });
+
     Route::prefix('public')->name('public.')->middleware('throttle:180,1')->group(function () {
         Route::get('home', [StorefrontController::class, 'home'])->name('home');
         Route::get('categories', [StorefrontController::class, 'categories'])->name('categories');
@@ -84,6 +93,8 @@ Route::prefix('v1')->name('api.')->group(function () {
         // Per phone typed: guessing numbers for one phone runs into the limit at once.
         Route::post('orders/track', [BuyerOrderController::class, 'track'])->middleware('throttle:buyer-writes')->name('orders.track');
         Route::get('orders/{number}', [BuyerOrderController::class, 'show'])->middleware('throttle:order-follow')->name('orders.show');
+        Route::post('orders/{number}/pay', [BuyerOrderController::class, 'pay'])->middleware('throttle:buyer-writes')->name('orders.pay');
+        Route::post('orders/{number}/payments/{payment}/sandbox', [BuyerOrderController::class, 'sandbox'])->middleware('throttle:buyer-writes')->name('orders.sandbox');
         Route::post('orders/{number}/parts/{sequence}/cancel', [BuyerOrderController::class, 'cancel'])->whereNumber('sequence')->middleware('throttle:buyer-writes')->name('orders.cancel');
     });
 
@@ -308,6 +319,32 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::put('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'update'])->name('delivery-areas.update');
             Route::post('delivery-areas/{deliveryArea}/move', [DeliveryAreaController::class, 'move'])->name('delivery-areas.move');
             Route::delete('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'destroy'])->name('delivery-areas.destroy');
+        });
+
+        // Money (D41; docs/payments.md): a shop's balance, ledger and payouts; Kheengz's payments, payouts and refunds.
+        Route::middleware('can:viewMoney,shop')->group(function () {
+            Route::get('shops/{shop}/money', [ShopMoneyController::class, 'show'])->name('shop-money.show');
+            Route::get('shops/{shop}/ledger', [ShopMoneyController::class, 'ledger'])->name('shop-money.ledger');
+            Route::get('shops/{shop}/payouts', [ShopMoneyController::class, 'payouts'])->name('shop-money.payouts');
+        });
+        Route::middleware('can:own,shop')->group(function () {
+            Route::put('shops/{shop}/payment-methods', [ShopMoneyController::class, 'paymentMethods'])->name('shop-money.payment-methods');
+            Route::post('shops/{shop}/pay-debt', [ShopMoneyController::class, 'payDebt'])->middleware('throttle:10,1')->name('shop-money.pay-debt');
+            Route::post('shops/{shop}/payments/{payment}/sandbox', [ShopMoneyController::class, 'sandbox'])->name('shop-money.sandbox');
+        });
+        Route::middleware('can:view payments')->group(function () {
+            Route::get('money/overview', [MoneyController::class, 'overview'])->name('money.overview');
+            Route::get('money/shops', [MoneyController::class, 'shops'])->name('money.shops');
+            Route::get('payments', [MoneyController::class, 'payments'])->name('payments.index');
+            Route::get('payouts', [MoneyController::class, 'payouts'])->name('payouts.index');
+            Route::get('refunds', [MoneyController::class, 'refunds'])->name('refunds.index');
+        });
+        Route::middleware('can:manage payments')->group(function () {
+            Route::post('payments/{payment}/refund', [MoneyController::class, 'refundPayment'])->name('payments.refund');
+            Route::post('payouts/{payout}/retry', [MoneyController::class, 'retryPayout'])->name('payouts.retry');
+            Route::post('shop-orders/{shopOrder}/refund', [MoneyController::class, 'recordRefund'])->name('shop-orders.refund');
+            Route::post('shops/{shop}/ledger/adjustments', [ShopMoneyController::class, 'adjust'])->name('shop-money.adjust');
+            Route::post('shops/{shop}/payouts', [ShopMoneyController::class, 'payOut'])->name('shop-money.pay-out');
         });
 
         // Platform settings (D23, D28, D34)

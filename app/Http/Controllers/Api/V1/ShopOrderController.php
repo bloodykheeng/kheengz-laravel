@@ -36,7 +36,8 @@ class ShopOrderController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $user = $request->user();
-        $scope = ShopOrder::query()->when(! $user->can('view orders'), fn (Builder $q) => $q->runBy($user));
+        // A part awaiting payment is not the shop's yet (D41): only Kheengz sees it.
+        $scope = ShopOrder::query()->when(! $user->can('view orders'), fn (Builder $q) => $q->runBy($user)->where('status', '!=', ShopOrderStatus::AwaitingPayment));
 
         $orders = QueryBuilder::for((clone $scope))
             ->allowedFilters(
@@ -66,7 +67,7 @@ class ShopOrderController extends Controller
 
     public function show(ShopOrder $shopOrder): ShopOrderResource
     {
-        return new ShopOrderResource($shopOrder->load(['order', 'shop', 'location', 'items.product.photos' => fn ($q) => $q->limit(1), 'changes.user']));
+        return new ShopOrderResource($shopOrder->load(['order.latestPayment', 'refundedBy', 'shop', 'location', 'items.product.photos' => fn ($q) => $q->limit(1), 'changes.user']));
     }
 
     public function status(Request $request, ShopOrder $shopOrder): JsonResponse

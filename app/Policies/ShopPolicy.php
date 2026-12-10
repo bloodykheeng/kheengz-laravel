@@ -54,6 +54,12 @@ class ShopPolicy
         return $user->can('run shops') && $shop->vendor->isOwnedBy($user);
     }
 
+    /** The shop's money (D41): its Owners, and Kheengz with `view payments`. A vendor's Staff never see payouts (D26). */
+    public function viewMoney(User $user, Shop $shop): bool
+    {
+        return $user->can('view payments') || $this->own($user, $shop);
+    }
+
     public function review(User $user, Shop $shop): bool
     {
         return $user->can('manage vendors');

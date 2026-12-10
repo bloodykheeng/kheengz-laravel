@@ -20,3 +20,9 @@ Schedule::command('location:update')->monthlyOn(3, '02:00')->withoutOverlapping(
 
 // Orders a shop has not confirmed (D40, docs/orders.md): a reminder at 2 hours, cancelled at 24 with the stock released.
 Schedule::command('orders:follow-up')->everyFiveMinutes()->withoutOverlapping();
+
+// Payment prompts nobody answered (docs/payments.md): the gateway is asked once, then the prompt fails so the buyer may try again.
+Schedule::command('payments:expire-stale')->everyFiveMinutes()->withoutOverlapping();
+
+// Shops that owe (D28, D41): a day limit passes with no ledger line to notice it. Early, before buyers are about.
+Schedule::command('shops:check-debts')->dailyAt('06:00')->timezone((string) config('app.business_timezone'))->withoutOverlapping();

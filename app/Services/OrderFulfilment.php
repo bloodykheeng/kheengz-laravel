@@ -15,19 +15,26 @@ use Illuminate\Validation\ValidationException;
  * The only way a shop order moves on (D40; docs/orders.md). Under a lock on the shop order, so a shop tapping
  * Confirm while the buyer taps Cancel settles one way. Stock follows the step in the same transaction: held while
  * open, sold when the buyer has it, released when it is cancelled or comes back. Each move writes a status change
- * row naming who did it; the buyer and the shop hear about it after the commit (OrderNotices).
+ * row naming who did it; the buyer and the shop hear about it after the commit (OrderNotices). The money follows in the
+ * same transaction too (ShopOrderMoney, D41).
+ *
+ * A part paid online starts as Awaiting payment: only its payment landing (PaymentService, as Automatic) places it,
+ * and only the buyer, Kheengz or the clock cancel it. Once paid, the buyer can no longer cancel it on the site.
  */
 class OrderFulfilment
 {
     public function __construct(
         private readonly StockLedger $stock,
         private readonly OrderNotices $notices,
+        private readonly ShopOrderMoney $money,
     ) {}
 
     /**
+     * `quiet` leaves the notices to the caller (a payment landing tells the buyer once for the whole order).
+     *
      * @param  array{rider_id?: string|null, rider_name?: string|null, rider_phone?: string|null, rider_plate?: string|null}  $rider
      */
-    public function move(ShopOrder $shopOrder, ShopOrderStatus $to, OrderActor $by, ?User $user = null, ?string $reason = null, array $rider = []): ShopOrder
+    public function move(ShopOrder $shopOrder, ShopOrderStatus $to, OrderActor $by, ?User $user = null, ?string $reason = null, array $rider = [], bool $quiet = false): ShopOrder
     {
         $from = DB::transaction(function () use ($shopOrder, $to, $by, $user, $reason, $rider) {
             /** @var ShopOrder $locked */
@@ -37,7 +44,13 @@ class OrderFulfilment
             if (! $from->canMoveTo($to, $locked->fulfilment)) {
                 throw ValidationException::withMessages(['status' => [$from === $to ? "It is already {$to->value}." : "A {$from->value} order cannot become {$to->value}."]]);
             }
-            if ($by === OrderActor::Buyer && $from !== ShopOrderStatus::Placed) {
+            if ($from === ShopOrderStatus::AwaitingPayment && ($by === OrderActor::Shop || ($to === ShopOrderStatus::Placed && $by !== OrderActor::Automatic))) {
+                throw ValidationException::withMessages(['status' => ['It is not paid yet.']]);
+            }
+            if ($by === OrderActor::Buyer && $locked->isPaidOnline()) {
+                throw ValidationException::withMessages(['status' => ['It is paid, so it can no longer be cancelled here. Call the shop.']]);
+            }
+            if ($by === OrderActor::Buyer && ! in_array($from, [ShopOrderStatus::AwaitingPayment, ShopOrderStatus::Placed], true)) {
                 throw ValidationException::withMessages(['status' => ['The shop has confirmed it, so it can no longer be cancelled here. Call the shop.']]);
             }
             if ($to === ShopOrderStatus::Cancelled && $by !== OrderActor::Buyer && $by !== OrderActor::Automatic && blank($reason)) {
@@ -45,6 +58,9 @@ class OrderFulfilment
             }
 
             $changes = ['status' => $to];
+            if ($to === ShopOrderStatus::Placed) {
+                $changes['placed_at'] = now();
+            }
             if ($to === ShopOrderStatus::OutForDelivery) {
                 $chosen = $this->rider($locked, $rider, $user);
                 $changes += ['rider_id' => $chosen->id, 'rider_name' => $chosen->name, 'rider_phone' => $chosen->phone];
@@ -60,6 +76,8 @@ class OrderFulfilment
                 };
             }
 
+            $this->money->moved($locked, $to);
+
             $locked->changes()->create([
                 'from_status' => $from,
                 'to_status' => $to,
@@ -72,7 +90,9 @@ class OrderFulfilment
         });
 
         $shopOrder->refresh()->load('order', 'shop', 'location');
-        $this->notices->moved($shopOrder, $to, $by, $reason);
+        if (! $quiet) {
+            $this->notices->moved($shopOrder, $from, $to, $by, $reason);
+        }
 
         return $shopOrder;
     }

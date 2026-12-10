@@ -11,9 +11,10 @@ How the web app draws it: `kheengz-nextjs/docs/storefront.md`.
 - it is **Active**;
 - it is not taken down by Kheengz (`blocked_at` is empty);
 - its shop is **Active**;
-- its shop's vendor is **Approved**.
+- its shop's vendor is **Approved**;
+- its shop is not **hidden for what it owes** (`debt_hidden_at`, D14, D28; [payments.md](payments.md)).
 
-Hiding for unpaid debt (D14, D28) is added to the same scope with step 6. `Shop::scopeSelling` and
+`Product::scopeOnSale` reads the shop through `Shop::scopeSelling`, so the rule lives once. `Shop::scopeSelling` and
 `Shop::isSelling` are the shop-level twins. Every public endpoint and the vendor's preview build from
 `App\Services\Storefront`, so what a vendor previews is exactly what buyers get.
 

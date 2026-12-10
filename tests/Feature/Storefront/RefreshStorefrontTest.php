@@ -80,6 +80,9 @@ it('leaves no row buyers see out of the refresh', function () {
         'Rider' => 'a vendor\'s boda riders, for its orders',
         'ShopOrder' => 'an order, for the shop and its buyer; the stock it holds refreshes through the level',
         'OrderItem' => 'a line of an order, as it was when ordered',
+        'Payment' => 'money collected for an order or a debt; hiding a shop for debt changes the shop, which refreshes',
+        'Payout' => 'money sent to a shop',
+        'ShopLedgerEntry' => 'a line of a shop\'s money; hiding a shop for debt changes the shop, which refreshes',
     ];
     $columns = ['shop_id', 'product_id', 'product_variant_id', 'location_id', 'shop_home_section_id', 'product_option_id', 'vendor_id'];
 

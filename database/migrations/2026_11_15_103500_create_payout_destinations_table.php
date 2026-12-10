@@ -8,7 +8,7 @@ return new class extends Migration
 {
     /**
      * Where a vendor's money goes (D12): a Mobile Money number or a bank account. Never edited: a
-     * change is a new destination, and each payout (step 6) copies the details it used, so history
+     * change is a new destination, and each payout copies the details it used, so history
      * never moves. Each shop picks one (shops.payout_destination_id). docs/vendors-and-shops.md.
      */
     public function up(): void

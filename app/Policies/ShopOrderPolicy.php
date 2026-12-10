@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\ShopOrderStatus;
 use App\Models\ShopOrder;
 use App\Models\User;
 
@@ -18,7 +19,8 @@ class ShopOrderPolicy
 
     public function view(User $user, ShopOrder $shopOrder): bool
     {
-        return $user->can('view orders') || $shopOrder->shop->isRunBy($user);
+        // A part awaiting payment is not the shop's yet (D41): only Kheengz sees it.
+        return $user->can('view orders') || ($shopOrder->status !== ShopOrderStatus::AwaitingPayment && $shopOrder->shop->isRunBy($user));
     }
 
     public function fulfil(User $user, ShopOrder $shopOrder): bool

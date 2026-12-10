@@ -22,7 +22,8 @@ final class OrderPlaced extends KheengzNotification
         $this->reference = $shopOrder->reference();
         $items = $shopOrder->items->count();
         $how = $shopOrder->fulfilment === Fulfilment::Delivery ? 'to deliver to '.$shopOrder->order->delivery_area_name : 'to be collected';
-        $this->summary = "{$items} ".($items === 1 ? 'item' : 'items').', UGX '.number_format($shopOrder->total).", {$how}. Confirm it within ".ShopOrder::CANCEL_AFTER_HOURS.' hours.';
+        $paid = $shopOrder->payment_method->isOnline() ? ", paid by {$shopOrder->payment_method->value}" : ', pay on delivery';
+        $this->summary = "{$items} ".($items === 1 ? 'item' : 'items').', UGX '.number_format($shopOrder->total)."{$paid}, {$how}. Confirm it within ".ShopOrder::CANCEL_AFTER_HOURS.' hours.';
         $this->vendorId = $shopOrder->shop->vendor_id;
     }
 

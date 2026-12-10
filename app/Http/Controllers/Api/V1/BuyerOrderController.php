@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Fulfilment;
+use App\Enums\Gateway;
 use App\Enums\OrderActor;
 use App\Enums\PaymentMethod;
 use App\Enums\ShopOrderStatus;
@@ -12,9 +13,12 @@ use App\Models\Buyer;
 use App\Models\BuyerAddress;
 use App\Models\DeliveryArea;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Payments\Data\CallbackResult;
 use App\Services\BuyerPhone;
 use App\Services\Checkout;
 use App\Services\OrderFulfilment;
+use App\Services\PaymentService;
 use App\Support\BuyerRateLimits;
 use App\Support\Phone;
 use App\Support\VisitorOrigin;
@@ -28,7 +32,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Buying with no account (D33, D40; docs/orders.md): the delivery areas, a code to prove the phone once, the price
  * of a cart, placing it, and following orders. A buyer who confirmed their phone sends the token they got in the
- * X-Buyer-Token header; tracking by phone and order number needs no token and shows less.
+ * X-Buyer-Token header; tracking by phone and order number needs no token and shows less. Parts paid online are
+ * paid here too (D41): a prompt at checkout, again from the order page until the hour is up.
  */
 #[Group('Buying', 'Checkout and orders for buyers with no account.', weight: 9)]
 class BuyerOrderController extends Controller
@@ -37,6 +42,7 @@ class BuyerOrderController extends Controller
         private readonly BuyerPhone $phones,
         private readonly Checkout $checkout,
         private readonly OrderFulfilment $fulfilment,
+        private readonly PaymentService $payments,
     ) {}
 
     /** The places Kheengz delivers to, region by region, in the Admin's order. */
@@ -104,14 +110,86 @@ class BuyerOrderController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
             'source' => ['nullable', 'string', 'max:40'],
             'referrer' => ['nullable', 'string', 'max:255'],
+            // Paying online: the wallet, and the Mobile Money number to prompt (the buyer's own when left out).
+            'gateway' => ['nullable', Rule::enum(Gateway::class)],
+            'pay_phone' => ['nullable', 'string', 'max:20'],
         ]);
 
         ['order' => $order, 'created' => $created] = $this->checkout->place($buyer, $validated, VisitorOrigin::from($request));
 
+        // The order stands whatever the gateway says; a refused prompt is shown on the order page to try again.
+        $paymentError = null;
+        if ($created && $order->shopOrders()->where('status', ShopOrderStatus::AwaitingPayment)->exists()) {
+            $paymentError = $this->startPayment($order, $validated['gateway'] ?? null, $validated['pay_phone'] ?? null);
+        }
+
         return response()->json([
             'message' => $created ? "Order {$order->number} placed." : "Order {$order->number} was already placed.",
             'data' => new OrderResource($this->loadForBuyer($order)),
+            'payment_error' => $paymentError,
         ], $created ? 201 : 200);
+    }
+
+    /** Pay what is still awaiting payment: a first try that was refused, a declined prompt, or another number. */
+    public function pay(Request $request, string $number): JsonResponse
+    {
+        $buyer = $this->buyer($request);
+        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $validated = $request->validate([
+            'gateway' => ['nullable', Rule::enum(Gateway::class)],
+            'pay_phone' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $error = $this->startPayment($order, $validated['gateway'] ?? null, $validated['pay_phone'] ?? null);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['payment' => [$error]]);
+        }
+
+        return response()->json(['message' => 'Check your phone to approve the payment.', 'data' => new OrderResource($this->loadForBuyer($order->refresh()))]);
+    }
+
+    /**
+     * The sandbox phone (PAYMENT_DRIVER=sandbox): approve or decline a prompt from the waiting screen. No money moves,
+     * and a payment made live never answers here.
+     */
+    public function sandbox(Request $request, string $number, Payment $payment): JsonResponse
+    {
+        $buyer = $this->buyer($request);
+        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        abort_unless($payment->is_sandbox && $payment->order_id === $order->id, 404);
+        $outcome = $request->validate(['outcome' => ['required', Rule::in(['approve', 'decline'])]])['outcome'];
+
+        $this->payments->apply($payment, new CallbackResult(
+            outcome: $outcome === 'approve' ? CallbackResult::SUCCESSFUL : CallbackResult::FAILED,
+            providerCode: $outcome === 'approve' ? 'SANDBOX-OK' : 'SANDBOX-DECLINED',
+            failureReason: $outcome === 'approve' ? null : 'The payment was declined on the phone.',
+            payload: ['outcome' => $outcome, 'sandbox' => true],
+        ));
+
+        return response()->json(['data' => new OrderResource($this->loadForBuyer($order->refresh()))]);
+    }
+
+    /** Prompt for the order's unpaid parts. The reason it could not, or null when the prompt went out. */
+    private function startPayment(Order $order, ?string $gateway, ?string $phone): ?string
+    {
+        $part = $order->shopOrders()->where('status', ShopOrderStatus::AwaitingPayment)->first();
+        if ($part === null) {
+            return 'Nothing on this order is waiting to be paid.';
+        }
+        $method = $part->payment_method;
+
+        try {
+            $this->payments->startForOrder(
+                $order,
+                Gateway::tryFrom((string) $gateway) ?? Gateway::MarzPay,
+                $method,
+                $method === PaymentMethod::Card ? null : (filled($phone) ? Phone::international((string) $phone) : $order->buyer_phone),
+            );
+        } catch (ValidationException $e) {
+            return collect($e->errors())->flatten()->first() ?? 'The payment could not start.';
+        }
+
+        return null;
     }
 
     /** The token's orders, newest first. */
@@ -153,9 +231,7 @@ class BuyerOrderController extends Controller
         $part = $order->shopOrders()->where('sequence', $sequence)->firstOrFail();
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null;
 
-        if ($part->status !== ShopOrderStatus::Placed) {
-            throw ValidationException::withMessages(['status' => ["{$part->shop->name} has confirmed it, so it can no longer be cancelled here. Call the shop."]]);
-        }
+        // OrderFulfilment says why when it cannot: confirmed by the shop, or already paid.
         $this->fulfilment->move($part, ShopOrderStatus::Cancelled, OrderActor::Buyer, reason: $reason);
 
         return new OrderResource($this->loadForBuyer($order->refresh()));
@@ -204,7 +280,7 @@ class BuyerOrderController extends Controller
     /** @return array<int|string, mixed> */
     private function buyerRelations(): array
     {
-        return ['shopOrders.shop', 'shopOrders.location', 'shopOrders.changes', 'shopOrders.items.product.photos' => fn (Builder $q) => $q->limit(1)];
+        return ['latestPayment', 'shopOrders.shop', 'shopOrders.location', 'shopOrders.changes', 'shopOrders.items.product.photos' => fn (Builder $q) => $q->limit(1)];
     }
 
     private function loadForBuyer(Order $order): Order

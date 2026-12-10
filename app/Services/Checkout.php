@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Fulfilment;
+use App\Enums\Gateway;
 use App\Enums\OrderActor;
 use App\Enums\PaymentMethod;
 use App\Enums\ProductStatus;
@@ -14,6 +15,7 @@ use App\Models\DeliveryArea;
 use App\Models\Location;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PlatformSettings;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopDeliveryArea;
@@ -33,6 +35,10 @@ use Illuminate\Validation\ValidationException;
  * buyer's area or collection, and which payment methods that shop allows there. `quote` says all of it without
  * writing anything, with a problem on each line or shop that stops it; `place` does the same, then holds the stock
  * and writes the order in one transaction, so two buyers can never both get the last one.
+ *
+ * Each shop's part is paid its own way (D34): on delivery where the area allows it, or online by Mobile Money or
+ * card where the shop takes them and Kheengz has them on. Parts paid online are paid together in one payment, one
+ * way (D41): they are written as Awaiting payment, and PaymentService places them when the money lands.
  *
  * @phpstan-type CartLine array{variant_id: string, quantity: string}
  * @phpstan-type ShopChoice array{fulfilment?: string|null, payment_method?: string|null}
@@ -75,6 +81,7 @@ class Checkout
 
         $itemsTotal = (int) $shops->sum('items_total');
         $deliveryTotal = (int) $shops->sum('delivery_fee');
+        $settings = PlatformSettings::current();
 
         return [
             'area' => $area === null ? null : ['id' => $area->id, 'name' => $area->fullName()],
@@ -83,6 +90,15 @@ class Checkout
             'items_total' => $itemsTotal,
             'delivery_total' => $deliveryTotal,
             'total' => $itemsTotal + $deliveryTotal,
+            // What is paid online now, and the ways to pay it.
+            'pay_online' => [
+                'total' => (int) $shops->filter(fn (array $s) => PaymentMethod::from($s['payment_method'])->isOnline())->sum('total'),
+                'gateways' => array_values(array_filter([
+                    $settings->marzpay_enabled ? Gateway::MarzPay->value : null,
+                    $settings->olycash_enabled ? Gateway::OlyCash->value : null,
+                ])),
+                'sandbox' => config('payments.driver') !== 'live',
+            ],
             'can_place' => $shops->isNotEmpty() && $missing === [] && $shops->every(fn (array $s) => $s['problems'] === []),
         ];
     }
@@ -93,7 +109,7 @@ class Checkout
      * The browser sends one `checkout_id` per checkout: a second tap, or a retry after a dropped connection,
      * returns the order the first one placed instead of placing it twice.
      *
-     * @param  array{checkout_id: string, name: string, email?: string|null, delivery_area_id?: string|null, street?: string|null, directions?: string|null, latitude?: float|null, longitude?: float|null, note?: string|null, lines: list<CartLine>, shops?: array<string, ShopChoice>}  $data
+     * @param  array{checkout_id: string, name: string, email?: string|null, delivery_area_id?: string|null, street?: string|null, directions?: string|null, latitude?: float|null, longitude?: float|null, note?: string|null, lines: list<CartLine>, shops?: array<string, ShopChoice>, gateway?: string|null}  $data
      * @param  array{ip?: string|null, device?: string|null, platform?: string|null, browser?: string|null, source?: string|null, referrer?: string|null}  $origin
      * @return array{order: Order, created: bool}
      */
@@ -145,13 +161,15 @@ class Checkout
                 ]);
 
                 foreach ($quote['shops'] as $i => $part) {
+                    $status = PaymentMethod::from($part['payment_method'])->isOnline() ? ShopOrderStatus::AwaitingPayment : ShopOrderStatus::Placed;
                     $shopOrder = $order->shopOrders()->create([
                         'sequence' => $i + 1,
                         'shop_id' => $part['shop']['id'],
                         'location_id' => $part['location']['id'],
                         'fulfilment' => $part['fulfilment'],
                         'payment_method' => $part['payment_method'],
-                        'status' => ShopOrderStatus::Placed,
+                        'status' => $status,
+                        'placed_at' => $status === ShopOrderStatus::Placed ? now() : null,
                         'delivery_fee' => $part['delivery_fee'],
                         'usual_time' => $part['fulfilment'] === Fulfilment::Delivery->value ? $part['delivery']['usual_time'] : null,
                         'items_total' => $part['items_total'],
@@ -174,7 +192,7 @@ class Checkout
                         ]);
                         app(StockLedger::class)->hold($item->variant, $location, $line['quantity'], 'shop_order', $shopOrder->id);
                     }
-                    $shopOrder->changes()->create(['from_status' => null, 'to_status' => ShopOrderStatus::Placed, 'actor' => OrderActor::Buyer]);
+                    $shopOrder->changes()->create(['from_status' => null, 'to_status' => $status, 'actor' => OrderActor::Buyer]);
                 }
 
                 $buyer->forceFill(['name' => trim($data['name']), 'email' => $order->buyer_email ?? $buyer->email, 'last_seen_at' => now()])->save();
@@ -258,8 +276,31 @@ class Checkout
             $fulfilment === Fulfilment::Delivery => ['available' => false, 'reason' => "{$shop->name} asks for payment before delivery to ".$area?->name.'.'],
             default => ['available' => false, 'reason' => null],
         };
-        $methods = [['method' => PaymentMethod::OnDelivery->value, ...$onDelivery]];
-        $askedMethod = PaymentMethod::tryFrom((string) ($choice['payment_method'] ?? '')) ?? PaymentMethod::OnDelivery;
+        $settings = PlatformSettings::current();
+        if (! $settings->pay_on_delivery_enabled) {
+            $onDelivery = ['available' => false, 'reason' => 'Kheengz is not taking pay on delivery just now.'];
+        }
+        $online = $total <= (int) config('payments.max_amount');
+        $mobileMoney = match (true) {
+            ! $shop->accepts_mobile_money => ['available' => false, 'reason' => "{$shop->name} does not take Mobile Money online."],
+            ! $settings->marzpay_enabled && ! $settings->olycash_enabled => ['available' => false, 'reason' => 'Mobile Money payments are off just now.'],
+            ! $online => ['available' => false, 'reason' => 'One online payment is at most UGX '.number_format((int) config('payments.max_amount')).'.'],
+            default => ['available' => true, 'reason' => null],
+        };
+        $card = match (true) {
+            ! $shop->accepts_card => ['available' => false, 'reason' => "{$shop->name} does not take cards."],
+            ! $settings->card_enabled || ! $settings->marzpay_enabled => ['available' => false, 'reason' => 'Card payments are off just now.'],
+            ! $online => ['available' => false, 'reason' => 'One online payment is at most UGX '.number_format((int) config('payments.max_amount')).'.'],
+            default => ['available' => true, 'reason' => null],
+        };
+        $methods = [
+            ['method' => PaymentMethod::OnDelivery->value, ...$onDelivery],
+            ['method' => PaymentMethod::MobileMoney->value, ...$mobileMoney],
+            ['method' => PaymentMethod::Card->value, ...$card],
+        ];
+        // Asked for nothing: pay on delivery where it can be, else the first way open online.
+        $askedMethod = PaymentMethod::tryFrom((string) ($choice['payment_method'] ?? ''))
+            ?? PaymentMethod::from(collect($methods)->firstWhere('available', true)['method'] ?? PaymentMethod::OnDelivery->value);
         $method = collect($methods)->firstWhere('method', $askedMethod->value);
         if ($fulfilment !== null && ($method === null || ! $method['available'])) {
             $problems[] = ($method['reason'] ?? null) ?: "{$shop->name} does not take {$askedMethod->value} here.";
@@ -357,6 +398,19 @@ class Checkout
         $problems = collect($quote['shops'])->flatMap(fn (array $s) => $s['problems'])->values()->all();
         if ($problems !== []) {
             throw ValidationException::withMessages(['lines' => $problems]);
+        }
+        $online = collect($quote['shops'])->pluck('payment_method')->filter(fn (string $m) => PaymentMethod::from($m)->isOnline())->unique();
+        if ($online->count() > 1) {
+            throw ValidationException::withMessages(['shops' => ['Pay online one way for the whole order: all by Mobile Money or all by card.']]);
+        }
+        if ($online->isNotEmpty()) {
+            $total = $quote['pay_online']['total'];
+            if ($total < (int) config('payments.min_amount') || $total > (int) config('payments.max_amount')) {
+                throw ValidationException::withMessages(['shops' => ['One online payment is UGX '.number_format((int) config('payments.min_amount')).' to '.number_format((int) config('payments.max_amount')).'. Pay some of it on delivery.']]);
+            }
+            if ($online->first() === PaymentMethod::MobileMoney->value && ! in_array($data['gateway'] ?? null, $quote['pay_online']['gateways'], true)) {
+                throw ValidationException::withMessages(['gateway' => ['Choose MarzPay or OlyCash to pay by Mobile Money.']]);
+            }
         }
         $delivers = collect($quote['shops'])->contains(fn (array $s) => $s['fulfilment'] === Fulfilment::Delivery->value);
         if ($delivers && blank($data['street'] ?? null)) {

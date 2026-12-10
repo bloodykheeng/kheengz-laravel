@@ -59,6 +59,8 @@ return [
         'base_url' => env('MARZPAY_BASE_URL', 'https://wallet.wearemarz.com/api/v1'),
         'api_key' => env('MARZPAY_API_KEY'),
         'api_secret' => env('MARZPAY_API_SECRET'),
+        // Signs result callbacks (X-MarzPay-Signature); unsigned or stale ones are refused (docs/payments.md).
+        'webhook_secret' => env('MARZPAY_WEBHOOK_SECRET'),
         'timeout' => (int) env('MARZPAY_TIMEOUT', 20),
     ],
 

@@ -28,6 +28,9 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="PAYMENT_DRIVER" value="sandbox"/>
+        <env name="SANDBOX_AUTO_APPROVE_AFTER" value="0"/>
+        <env name="MARZPAY_WEBHOOK_SECRET" value="test-signing-secret"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
