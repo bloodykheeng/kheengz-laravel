@@ -14,18 +14,22 @@ use App\Models\BuyerAddress;
 use App\Models\DeliveryArea;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\ShopDeliveryArea;
 use App\Payments\Data\CallbackResult;
 use App\Services\BuyerPhone;
 use App\Services\Checkout;
 use App\Services\OrderFulfilment;
 use App\Services\PaymentService;
 use App\Support\BuyerRateLimits;
+use App\Support\Like;
 use App\Support\Phone;
+use App\Support\TreeLineage;
 use App\Support\VisitorOrigin;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -45,18 +49,28 @@ class BuyerOrderController extends Controller
         private readonly PaymentService $payments,
     ) {}
 
-    /** The places Kheengz delivers to, region by region, in the Admin's order. */
-    public function deliveryAreas(): JsonResponse
+    /**
+     * Find your place (D42): `search` through every place a buyer can choose, by name, each with where it is
+     * ("Ntinda, Nakawa division, Kampala"). With no search, the places shops have set terms on, to start from.
+     * Paged, 20 at a time.
+     */
+    public function deliveryAreas(Request $request): JsonResponse
     {
-        $regions = DeliveryArea::query()->whereNull('parent_id')->where('is_active', true)->inListOrder()
-            ->with(['areas' => fn ($q) => $q->where('is_active', true)->inListOrder()])
-            ->get();
+        $search = trim((string) ($request->validate(['search' => ['nullable', 'string', 'max:80']])['search'] ?? ''));
 
-        return response()->json(['data' => $regions->map(fn (DeliveryArea $region) => [
-            'id' => $region->id,
-            'name' => $region->name,
-            'areas' => $region->areas->map(fn (DeliveryArea $a) => ['id' => $a->id, 'name' => $a->name])->values(),
-        ])->values()]);
+        $query = DeliveryArea::query()->usable();
+        if ($search !== '') {
+            Like::orderByMatch(Like::contains($query, 'delivery_areas.name', $search), 'delivery_areas.name', $search);
+        } else {
+            $query->whereIn('delivery_areas.id', ShopDeliveryArea::query()->where('delivers', true)->select('delivery_area_id'));
+        }
+        $places = $query->orderBy('name')->orderBy('id')->paginate(20)->appends($request->query());
+        TreeLineage::apply($places->getCollection(), DeliveryArea::class, DeliveryArea::MAX_DEPTH);
+
+        return response()->json([
+            'data' => $places->getCollection()->map(fn (DeliveryArea $p) => ['id' => $p->id, 'name' => $p->name, 'level' => $p->level, 'label' => $p->label()])->values(),
+            'meta' => ['current_page' => $places->currentPage(), 'last_page' => $places->lastPage(), 'total' => $places->total(), 'per_page' => $places->perPage()],
+        ]);
     }
 
     public function startCode(Request $request): JsonResponse
@@ -266,15 +280,28 @@ class BuyerOrderController extends Controller
             'phone' => Phone::local($buyer->phone),
             'name' => $buyer->name,
             'email' => $buyer->email,
-            'addresses' => $buyer->addresses()->with('area.parent')->orderByDesc('last_used_at')->orderBy('id', 'desc')->limit(5)->get()
+            'addresses' => $this->addresses($buyer)
                 ->map(fn (BuyerAddress $a) => [
                     'id' => $a->id,
                     'delivery_area_id' => $a->delivery_area_id,
-                    'area' => $a->area->fullName(),
+                    'area' => $a->area->label(),
                     'street' => $a->street,
                     'directions' => $a->directions,
                 ])->values(),
         ];
+    }
+
+    /**
+     * The buyer's last five addresses, their places named as buyers read them.
+     *
+     * @return Collection<int, BuyerAddress>
+     */
+    private function addresses(Buyer $buyer): Collection
+    {
+        $addresses = $buyer->addresses()->with('area')->orderByDesc('last_used_at')->orderBy('id', 'desc')->limit(5)->get();
+        TreeLineage::apply($addresses->map(fn (BuyerAddress $a) => $a->area), DeliveryArea::class, DeliveryArea::MAX_DEPTH);
+
+        return $addresses;
     }
 
     /** @return array<int|string, mixed> */

@@ -17,7 +17,6 @@ use App\Models\ProductOption;
 use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\Shop;
-use App\Models\ShopDeliveryArea;
 use App\Models\ShopHomeSection;
 use App\Models\ShopHomeSectionItem;
 use App\Models\ShopSection;
@@ -201,7 +200,7 @@ class Storefront
      */
     public function shop(Shop $shop, bool $preview = false): array
     {
-        $shop->load(['locations', 'deliveryAreas.area.parent', 'homeSections' => fn ($q) => $q->where('is_active', true)->with(['items', 'shopSection'])]);
+        $shop->load(['locations', 'homeSections' => fn ($q) => $q->where('is_active', true)->with(['items', 'shopSection'])]);
         $counts = $this->ofShop($shop, $preview)
             ->join('product_shop_section as pss', 'pss.product_id', '=', 'products.id')
             ->groupBy('pss.shop_section_id')->selectRaw('pss.shop_section_id, count(*) as n')->pluck('n', 'pss.shop_section_id');
@@ -214,15 +213,8 @@ class Storefront
             'description' => $shop->description,
             'sections' => $sections,
             'locations' => $shop->locations->map(fn (Location $l) => ['name' => $l->name, 'address' => $l->address, 'area' => $l->area, 'opening_hours' => $l->opening_hours, 'is_default' => $l->is_default])->values(),
-            // How orders reach buyers (D40): collection, and the active areas it delivers to with their fee.
-            'delivery' => [
-                'allows_pickup' => (bool) $shop->allows_pickup,
-                'areas' => $shop->deliveryAreas
-                    ->filter(fn (ShopDeliveryArea $a) => $a->area->is_active && $a->area->parent?->is_active)
-                    ->sortBy(fn (ShopDeliveryArea $a) => [$a->area->parent?->sort_order, $a->area->sort_order, $a->area->name])
-                    ->map(fn (ShopDeliveryArea $a) => ['name' => $a->area->name, 'region' => $a->area->parent?->name, 'fee' => $a->fee, 'usual_time' => $a->usual_time, 'pay_on_delivery' => $a->allows_pay_on_delivery])
-                    ->values(),
-            ],
+            // Whether buyers may collect (D40). Delivery to a place is priced at checkout, by the shop's nearest terms (D42).
+            'delivery' => ['allows_pickup' => (bool) $shop->allows_pickup],
             'home' => $shop->homeSections->map(fn (ShopHomeSection $h) => $this->block($shop, $h, $preview))->filter()->values(),
         ];
     }

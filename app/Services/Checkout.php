@@ -59,7 +59,9 @@ class Checkout
      */
     public function quote(array $lines, ?string $areaId, array $choices = []): array
     {
-        $area = $areaId === null ? null : DeliveryArea::query()->with('parent')->whereKey($areaId)->where('is_active', true)->first();
+        // The buyer's place, if it can be chosen (on, nothing above it off), and every place above it (D42).
+        $lineage = $areaId === null ? collect() : (DeliveryArea::query()->find($areaId)?->lineage() ?? collect());
+        $area = $lineage->isNotEmpty() && $lineage->every(fn (DeliveryArea $p) => $p->is_active) ? $lineage->last() : null;
         $variants = ProductVariant::query()
             ->whereKey(collect($lines)->pluck('variant_id')->all())
             ->with(['product.shop.vendor', 'product.photos' => fn ($q) => $q->limit(1), 'unit', 'priceBreaks', 'optionValues.option'])
@@ -77,14 +79,16 @@ class Checkout
             $groups->put($variant->product->shop_id, [...($groups->get($variant->product->shop_id) ?? []), [$variant, $line['quantity']]]);
         }
 
-        $shops = $groups->map(fn (array $group, string $shopId) => $this->quoteShop($group[0][0]->product->shop, $group, $area, $choices[$shopId] ?? []))->values();
+        // Each shop's terms nearest the place, for all shops at once.
+        $terms = $area === null ? collect() : ShopDeliveryArea::coveringFor($groups->keys()->all(), $lineage);
+        $shops = $groups->map(fn (array $group, string $shopId) => $this->quoteShop($group[0][0]->product->shop, $group, $area, $terms->get($shopId), $choices[$shopId] ?? []))->values();
 
         $itemsTotal = (int) $shops->sum('items_total');
         $deliveryTotal = (int) $shops->sum('delivery_fee');
         $settings = PlatformSettings::current();
 
         return [
-            'area' => $area === null ? null : ['id' => $area->id, 'name' => $area->fullName()],
+            'area' => $area === null ? null : ['id' => $area->id, 'name' => DeliveryArea::labelFrom($lineage->pluck('name')->all())],
             'shops' => $shops->all(),
             'missing' => $missing,
             'items_total' => $itemsTotal,
@@ -216,7 +220,7 @@ class Checkout
      * @param  ShopChoice  $choice
      * @return array<string, mixed>
      */
-    private function quoteShop(Shop $shop, array $group, ?DeliveryArea $area, array $choice): array
+    private function quoteShop(Shop $shop, array $group, ?DeliveryArea $area, ?ShopDeliveryArea $nearest, array $choice): array
     {
         $problems = [];
         $selling = $shop->isSelling();
@@ -240,8 +244,8 @@ class Checkout
         }
         $itemsTotal = (int) array_sum(array_column($items, 'line_total'));
 
-        // Delivery to the buyer's area, or collection from the location.
-        $served = $area === null ? null : ShopDeliveryArea::query()->where('shop_id', $shop->id)->where('delivery_area_id', $area->id)->first();
+        // Delivery to the buyer's place on the shop's nearest terms (D42), or collection from the location.
+        $served = $nearest !== null && $nearest->delivers ? $nearest : null;
         $delivery = match (true) {
             $collectOnly => ['available' => false, 'fee' => null, 'usual_time' => null, 'reason' => 'Some items here are for collection only.'],
             $area === null => ['available' => false, 'fee' => null, 'usual_time' => null, 'reason' => 'Choose your area to see delivery.'],

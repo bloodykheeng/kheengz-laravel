@@ -118,22 +118,25 @@ class DemoShopSeeder extends Seeder
     }
 
     /**
-     * Boda delivery across Kampala (pay on delivery up to UGX 500,000), Wakiso the next day, and the towns by bus
-     * with payment first. Needs the delivery areas (DeliveryAreaSeeder).
+     * Terms on whole places, each covering everything in it (D42): boda delivery across Kampala (pay on delivery up
+     * to UGX 500,000), Wakiso and Mukono the next day, the rest of Uganda by bus with payment first. Needs Uganda's
+     * places (UgandaPlacesSeeder).
      */
     private function deliver(Shop $shop, User $owner): void
     {
+        $uganda = DeliveryArea::query()->whereNull('parent_id')->where('name', 'Uganda')->firstOrFail();
         $terms = [
+            [$uganda->id, ['fee' => 20000, 'usual_time' => '2 to 3 days by bus', 'allows_pay_on_delivery' => false, 'pay_on_delivery_up_to' => null]],
+        ];
+        foreach ([
             'Kampala' => ['fee' => 5000, 'usual_time' => 'Same day', 'allows_pay_on_delivery' => true, 'pay_on_delivery_up_to' => 500000],
             'Wakiso' => ['fee' => 8000, 'usual_time' => 'Next day', 'allows_pay_on_delivery' => true, 'pay_on_delivery_up_to' => 300000],
             'Mukono' => ['fee' => 10000, 'usual_time' => 'Next day', 'allows_pay_on_delivery' => true, 'pay_on_delivery_up_to' => 300000],
-            'Other towns' => ['fee' => 20000, 'usual_time' => '2 to 3 days by bus', 'allows_pay_on_delivery' => false, 'pay_on_delivery_up_to' => null],
-        ];
-        $areas = DeliveryArea::query()->whereNotNull('parent_id')->with('parent')->get();
-        foreach ($terms as $region => $row) {
-            foreach ($areas->filter(fn (DeliveryArea $a) => $a->parent?->name === $region) as $area) {
-                $shop->deliveryAreas()->create([...$row, 'delivery_area_id' => $area->id, 'created_by' => $owner->id]);
-            }
+        ] as $district => $row) {
+            $terms[] = [DeliveryArea::query()->where('level', 'District')->where('name', $district)->valueOrFail('id'), $row];
+        }
+        foreach ($terms as [$placeId, $row]) {
+            $shop->deliveryAreas()->create([...$row, 'delivers' => true, 'delivery_area_id' => $placeId, 'created_by' => $owner->id]);
         }
     }
 

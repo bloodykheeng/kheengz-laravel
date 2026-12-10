@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\BuyerOrderController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CategoryRequestController;
 use App\Http\Controllers\Api\V1\DeliveryAreaController;
+use App\Http\Controllers\Api\V1\DeliveryAreaRequestController;
 use App\Http\Controllers\Api\V1\EmailTestController;
 use App\Http\Controllers\Api\V1\EmailVerificationController;
 use App\Http\Controllers\Api\V1\JobController;
@@ -46,6 +47,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.')->group(function () {
 
+    // Every inline limit names its own counter (the third argument). Without it Laravel keys them all on the user, or on
+    // the IP when signed out, so a vendor's browsing used up the debt prompt's 10 a minute and a buyer's storefront
+    // reads the sign-in's 20 (docs/rate-limits.md).
     // ── Sign in, confirm an email, reset a password ─────────────────────────
     // Vendor sign-up (`auth/register`) arrives with the vendors module.
     Route::middleware('throttle:20,1')->group(function () {
@@ -309,16 +313,30 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::delete('riders/{rider}', [RiderController::class, 'destroy'])->name('riders.destroy');
         });
 
-        Route::get('shops/{shop}/delivery', [ShopDeliveryController::class, 'show'])->middleware('can:view,shop')->name('shop-delivery.show');
-        Route::put('shops/{shop}/delivery', [ShopDeliveryController::class, 'update'])->middleware('can:manageCatalogue,shop')->name('shop-delivery.update');
+        // A shop's delivery (D42): collection, and its terms on places, a paged list edited a row at a time.
+        Route::middleware('can:view,shop')->group(function () {
+            Route::get('shops/{shop}/delivery', [ShopDeliveryController::class, 'show'])->name('shop-delivery.show');
+            Route::get('shops/{shop}/delivery-areas', [ShopDeliveryController::class, 'terms'])->name('shop-delivery-areas.index');
+        });
+        Route::middleware('can:manageCatalogue,shop')->group(function () {
+            Route::put('shops/{shop}/delivery', [ShopDeliveryController::class, 'update'])->name('shop-delivery.update');
+            Route::post('shops/{shop}/delivery-areas', [ShopDeliveryController::class, 'addTerms'])->name('shop-delivery-areas.store');
+            Route::put('shops/{shop}/delivery-areas/{terms}', [ShopDeliveryController::class, 'editTerms'])->name('shop-delivery-areas.update');
+            Route::delete('shops/{shop}/delivery-areas', [ShopDeliveryController::class, 'removeTerms'])->name('shop-delivery-areas.destroy');
+            Route::post('shops/{shop}/delivery-area-requests', [DeliveryAreaRequestController::class, 'store'])->name('delivery-area-requests.store');
+        });
 
-        // The one list of areas: read by everyone who sets delivery up, kept by the Admin.
+        // The one list of places (D42): read by everyone who sets delivery up, kept by the Admin. A shop asks for a
+        // missing one; the Admin answers. The controller narrows requests to the caller's shops.
         Route::get('delivery-areas', [DeliveryAreaController::class, 'index'])->name('delivery-areas.index');
+        Route::get('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'show'])->name('delivery-areas.show');
+        Route::get('delivery-area-requests', [DeliveryAreaRequestController::class, 'index'])->name('delivery-area-requests.index');
         Route::middleware('can:manage delivery areas')->group(function () {
             Route::post('delivery-areas', [DeliveryAreaController::class, 'store'])->name('delivery-areas.store');
             Route::put('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'update'])->name('delivery-areas.update');
-            Route::post('delivery-areas/{deliveryArea}/move', [DeliveryAreaController::class, 'move'])->name('delivery-areas.move');
             Route::delete('delivery-areas/{deliveryArea}', [DeliveryAreaController::class, 'destroy'])->name('delivery-areas.destroy');
+            Route::post('delivery-area-requests/{deliveryAreaRequest}/add', [DeliveryAreaRequestController::class, 'add'])->name('delivery-area-requests.add');
+            Route::post('delivery-area-requests/{deliveryAreaRequest}/decline', [DeliveryAreaRequestController::class, 'decline'])->name('delivery-area-requests.decline');
         });
 
         // Money (D41; docs/payments.md): a shop's balance, ledger and payouts; Kheengz's payments, payouts and refunds.

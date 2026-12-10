@@ -9,8 +9,9 @@ in [payments.md](payments.md).
 
 | Table | What it holds |
 | --- | --- |
-| `delivery_areas` | Kheengz's one list: regions (no parent) and the areas in them. Kept by the Admin (`manage delivery areas`), ordered with Up and Down |
-| `shop_delivery_areas` | An area a shop delivers to: fee, usual time, pay on delivery allowed there and up to what shop order total |
+| `delivery_areas` | Kheengz's one list of places, a tree of any depth (D42): a country (no parent) down to villages, each with its `level` ("District", "Parish") and an optional map pin. At most `DeliveryArea::MAX_DEPTH` (8) deep; sorted by name. Kept by the Admin (`manage delivery areas`) |
+| `delivery_area_requests` | A shop asking for a place the list lacks, in a place it names; the Admin adds it (new, or one that fits) or declines with a reason |
+| `shop_delivery_areas` | A shop's terms on a place, covering everything under it: fee, usual time, pay on delivery there and up to what shop order total; or `delivers = false`, leaving a place out of a covered one. At most 300 per shop |
 | `shops.allows_pickup` | Whether buyers may collect from the shop's location |
 | `shops.accepts_mobile_money`, `shops.accepts_card` | Whether buyers may pay the shop online, and how (Mobile Money on by default, card off) |
 | `riders` | A vendor's boda riders, saved once, picked when an order goes out (D7) |
@@ -43,8 +44,11 @@ the server every time.
   and, per shop:
   - prices each line with `ProductVariant::unitPriceFor` (the lowest price break the quantity reaches);
   - picks **one location** that can send the most lines, the default first. A shop order ships from one place;
-  - offers delivery when the shop serves the buyer's area and no item is collect only, and collection when
-    `allows_pickup`. With no choice made, delivery wins;
+  - offers delivery when the shop's terms cover the buyer's place and no item is collect only, and collection
+    when `allows_pickup`. **The nearest place with terms wins**: the buyer's place and every place above it
+    (`DeliveryArea::lineage()`, one recursive query) are matched against the shop's terms in one query
+    (`ShopDeliveryArea::coveringFor`), and the deepest wins, so a village can cost more than its district or be
+    left out. A place switched off, or inside one that is, cannot be chosen. With no choice made, delivery wins;
   - offers pay on delivery: always when collecting; on delivery where the area allows it, up to its limit; and
     only while the Admin has it on (`pay_on_delivery_enabled`);
   - offers **Mobile Money** where the shop takes it and MarzPay or OlyCash is on, and **card** where the shop
@@ -138,18 +142,26 @@ All queued (`SendSmsJob`, notifications), after the commit.
 | `GET shop-orders` (filters `shop_id`, `status`, `open`, `fulfilment`, `search`, `created_from`, `created_to`; `waiting` = Placed count) | Kheengz (`view orders`) all; a vendor's people their shops' |
 | `GET shop-orders/{id}`, `POST shop-orders/{id}/status {status, reason, rider_id \| rider_name + rider_phone}` | As above; moving is the shop's |
 | `GET/POST vendors/{vendor}/riders`, `PUT/DELETE riders/{id}` | The vendor's people. A rider who carried an order is switched off, not deleted |
-| `GET/PUT shops/{shop}/delivery {allows_pickup, areas[]}` | The shop's people (saved whole). At least one area, or collection |
-| `GET delivery-areas`; `POST/PUT/DELETE delivery-areas`, `POST delivery-areas/{id}/move` | Read by anyone signed in; kept by `manage delivery areas`. One in use is switched off, not deleted |
+| `GET/PUT shops/{shop}/delivery {allows_pickup}` | The summary (places, how many delivered, the limit) and collection on or off. Off needs a place delivered to |
+| `GET shops/{shop}/delivery-areas` (paged, `filter[search]`); `POST` one place's terms; `PUT .../{terms}`; `DELETE {ids[]}` | The shop's people. Buyers must still get something: a place delivered to, or collection |
+| `GET delivery-areas` (`filter[parent_id]` a level, none for the countries; `filter[search]` every level, best match first; `filter[active]`), `GET delivery-areas/{id}` (with `child_level`) | Anyone signed in. Paged, each with its `label`, `ancestors` and `depth`; never read whole |
+| `POST/PUT/DELETE delivery-areas` | `manage delivery areas`. A place never moves to another parent; one in use is switched off (with everything in it), not deleted |
+| `POST shops/{shop}/delivery-area-requests {name, parent_id, note}`; `GET delivery-area-requests`; `POST .../{id}/add`, `.../{id}/decline` | A shop's people ask and see theirs; the Admin sees all and answers. Both sides are told in the bell |
+| `GET public/delivery-areas?search=&page=` | Buyers at checkout: with nothing typed, the places shops deliver to; typed, any usable place, best match first, 20 a page |
 
-The storefront's shop payload carries `delivery` (`allows_pickup`, the active areas with fee and usual time), so
-a buyer sees before the cart where a shop delivers.
+The storefront's shop payload carries `delivery.allows_pickup` only: a shop's terms can be hundreds of places, so
+the buyer learns the fee for their own place at checkout.
 
 ## Seeding
 
-`DeliveryAreaSeeder` (in `DatabaseSeeder`): Kampala's suburbs, Wakiso, Mukono and the big towns. It adds what is
-missing and never renames or removes, so it may run on a live system. `DemoShopSeeder` gives the demo shop
-delivery to all of them (Kampala same day, pay on delivery up to UGX 500,000; towns by bus, payment first)
-and one rider.
+`UgandaPlacesSeeder` (in `DatabaseSeeder`) reads `database/data/uganda-places.csv.gz`: Uganda's register of
+71,217 villages (region, district, county, sub-county, parish, village; from the national register used by SDS
+and NICE), about 84,500 places. Names had their spaces collapsed, regions put in title case, duplicates within
+a parent merged without case, and three "… ward ward" typos fixed. It inserts a level at a time in batches,
+adds only what is missing (matched without case) and never renames or removes, so it may run on a live system;
+about 12 seconds. Other countries are added by the Admin, or by a seeder of their own register.
+`DemoShopSeeder` gives the demo shop terms on Uganda (UGX 20,000, by bus, payment first) and on the Kampala (same
+day), Wakiso and Mukono (next day) districts with pay on delivery, and one rider.
 
 ## Tests
 

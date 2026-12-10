@@ -24,7 +24,7 @@ return new class extends Migration
 
             // Where it goes; null when every part is collected from the shop.
             $table->ulid('delivery_area_id')->nullable();
-            $table->string('delivery_area_name', 170)->nullable(); // "Ntinda, Kampala" as it was
+            $table->string('delivery_area_name', 400)->nullable(); // "Ntinda, Nakawa division, Kampala" as it was (DeliveryArea::label)
             $table->string('street', 160)->nullable();
             $table->string('directions', 300)->nullable();
             $table->decimal('latitude', 10, 7)->nullable();

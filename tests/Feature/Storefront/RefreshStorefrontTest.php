@@ -74,6 +74,7 @@ it('leaves no row buyers see out of the refresh', function () {
         'StockMovement' => 'stock history, for the vendor; the level it changes refreshes',
         'ShopReview' => 'the platform\'s review of a shop',
         'CategoryRequest' => 'a vendor asking for a category',
+        'DeliveryAreaRequest' => 'a shop asking for a place; the place, once added, refreshes',
         'PayoutDestination' => 'where a vendor is paid',
         'VendorDocument' => 'a vendor\'s verification papers',
         'VendorUser' => 'who works for a vendor',

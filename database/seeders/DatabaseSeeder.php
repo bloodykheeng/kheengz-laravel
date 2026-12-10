@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
             UsersTableSeeder::class,
             PlatformSettingsSeeder::class,
             CatalogueSeeder::class,
-            DeliveryAreaSeeder::class,
+            UgandaPlacesSeeder::class,
         ]);
     }
 }

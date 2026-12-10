@@ -21,8 +21,31 @@ final class Like
      */
     public static function contains(Builder $query, string $column, string $term, string $boolean = 'and'): Builder
     {
-        $escaped = str_replace([self::ESCAPE, '%', '_'], [self::ESCAPE.self::ESCAPE, self::ESCAPE.'%', self::ESCAPE.'_'], trim($term));
+        return $query->whereRaw("{$column} like ? escape '".self::ESCAPE."'", ['%'.self::escape($term).'%'], $boolean);
+    }
 
-        return $query->whereRaw("{$column} like ? escape '".self::ESCAPE."'", ['%'.$escaped.'%'], $boolean);
+    /**
+     * Best matches first: the name itself, then names starting with it, then the rest ("Kampala" the district
+     * before "Kampala central" before "Old Kampala"). Order by name after it for a stable list.
+     *
+     * @template TBuilder of Builder
+     *
+     * @param  TBuilder  $query
+     * @param  string  $column  a column named in code, never from input
+     * @return TBuilder
+     */
+    public static function orderByMatch(Builder $query, string $column, string $term): Builder
+    {
+        $lower = mb_strtolower(trim($term));
+
+        return $query->orderByRaw(
+            "case when lower({$column}) = ? then 0 when lower({$column}) like ? escape '".self::ESCAPE."' then 1 else 2 end",
+            [$lower, self::escape($lower).'%'],
+        );
+    }
+
+    private static function escape(string $term): string
+    {
+        return str_replace([self::ESCAPE, '%', '_'], [self::ESCAPE.self::ESCAPE, self::ESCAPE.'%', self::ESCAPE.'_'], trim($term));
     }
 }

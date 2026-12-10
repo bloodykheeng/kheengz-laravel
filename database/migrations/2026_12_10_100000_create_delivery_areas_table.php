@@ -7,24 +7,29 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Kheengz's one list of places it delivers to (D40), kept by the Admin: a region (Kampala, Wakiso, Mukono) and
-     * the areas in it (Ntinda, Kikuubo). Buyers pick an area; each shop says which areas it serves and at what fee
-     * (shop_delivery_areas), so a cart from several shops always matches.
+     * Kheengz's one list of places (D40, D42): a tree as deep as each country needs, kept by the Admin. Uganda is
+     * seeded from the official register: Uganda › region › district › county › sub-county › parish › village
+     * (UgandaPlacesSeeder); Kenya or anywhere else gets its own levels. Buyers find their place by search; each
+     * shop sets its terms on any place, covering everything under it (shop_delivery_areas), so a cart from several
+     * shops always prices the same place.
      */
     public function up(): void
     {
         Schema::create('delivery_areas', function (Blueprint $table) {
             $table->ulid('id')->primary();
-            $table->ulid('parent_id')->nullable();                 // null: a region; else the region it is in
+            $table->ulid('parent_id')->nullable();                 // null: a country; else the place it is in
             $table->string('name', 80);
-            $table->unsignedInteger('sort_order')->default(0);
-            $table->boolean('is_active')->default(true);
+            $table->string('level', 40);                           // this place's level, as its country names it: "District", "Parish"
+            $table->decimal('latitude', 10, 7)->nullable();        // an optional pin (D42), for the map
+            $table->decimal('longitude', 10, 7)->nullable();
+            $table->boolean('is_active')->default(true);           // off: it and everything under it leave checkout
             $table->timestamps();
             $table->ulid('created_by')->nullable();
             $table->ulid('updated_by')->nullable();
 
             $table->unique(['parent_id', 'name']);
-            $table->index(['parent_id', 'sort_order']);
+            $table->index('name');                                 // the buyer's search
+            $table->index('is_active');                            // the few places that are off (DeliveryArea::scopeUsable)
 
             $table->foreign('parent_id')->references('id')->on('delivery_areas')->onDelete('restrict');
             $table->foreign('created_by')->references('id')->on('users')->onDelete('restrict');

@@ -145,15 +145,21 @@ function stockedProduct(Shop $shop, Location $location, array $fx, string $name 
     return $variant->refresh();
 }
 
+/** A place on the list (D42), inside `$parent` (a country without one); the same one if it is there already. */
+function place(string $name, string $level, ?DeliveryArea $parent = null, bool $active = true): DeliveryArea
+{
+    return DeliveryArea::query()->firstOrCreate(['parent_id' => $parent?->id, 'name' => $name], ['level' => $level, 'is_active' => $active]);
+}
+
 /**
- * Kampala > Ntinda, and the shop delivering there (fee 5,000; pay on delivery up to `$podUpTo`).
+ * Uganda > Kampala > Ntinda, and the shop delivering to Ntinda (fee 5,000; pay on delivery up to `$podUpTo`).
  *
  * @return array{region: DeliveryArea, area: DeliveryArea}
  */
 function servedArea(Shop $shop, int $fee = 5000, bool $pod = true, ?int $podUpTo = null, string $name = 'Ntinda'): array
 {
-    $region = DeliveryArea::query()->firstOrCreate(['parent_id' => null, 'name' => 'Kampala']);
-    $area = DeliveryArea::query()->firstOrCreate(['parent_id' => $region->id, 'name' => $name]);
+    $region = place('Kampala', 'District', place('Uganda', 'Country'));
+    $area = place($name, 'Parish', $region);
     $shop->deliveryAreas()->create(['delivery_area_id' => $area->id, 'fee' => $fee, 'usual_time' => 'Same day', 'allows_pay_on_delivery' => $pod, 'pay_on_delivery_up_to' => $podUpTo]);
 
     return ['region' => $region, 'area' => $area];
