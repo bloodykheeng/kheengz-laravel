@@ -8,8 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A category. The tree comes as a flat list (parent_id, depth, path): the Next app builds the tree,
- * and a picker searches the paths.
+ * A category, with where it sits (depth, path, ancestors). Lists come a level or a search at a time (D42).
  *
  * @mixin Category
  */
@@ -26,9 +25,11 @@ class CategoryResource extends JsonResource
             'icon' => $this->icon,
             'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
-            // Worked out for a whole tree at once by withLineage(); one at a time otherwise.
+            // Worked out for a page at a time by TreeLineage; one at a time otherwise.
             'depth' => $this->getAttribute('tree_depth') ?? $this->depth(),
             'path' => $this->getAttribute('tree_path') ?? $this->path(),
+            // The categories above it, top first ([{id, name}]): breadcrumbs. Only where TreeLineage ran.
+            'ancestors' => $this->when($this->getAttribute('tree_ancestors') !== null, fn () => $this->getAttribute('tree_ancestors')),
             'products_count' => $this->whenCounted('products'),
             'children_count' => $this->whenCounted('children'),
             // Its own attributes (the Admin's screen); `effective_attributes` adds its parents' (the product form).
@@ -44,27 +45,5 @@ class CategoryResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
-    }
-
-    /**
-     * Gives each category its depth and path from one read of the table, so a tree of hundreds costs
-     * one query instead of a walk per row. Kept on the models only for this response (never saved).
-     *
-     * @param  iterable<Category>  $all  the whole tree
-     */
-    public static function withLineage(iterable $all): void
-    {
-        $byId = collect($all)->keyBy('id');
-        foreach ($byId as $category) {
-            $names = [$category->name];
-            $parent = $category->parent_id;
-            $guard = 0;
-            while ($parent !== null && isset($byId[$parent]) && $guard++ < Category::MAX_DEPTH) {
-                array_unshift($names, $byId[$parent]->name);
-                $parent = $byId[$parent]->parent_id;
-            }
-            $category->setAttribute('tree_depth', count($names));
-            $category->setAttribute('tree_path', implode(' › ', $names));
-        }
     }
 }

@@ -28,9 +28,14 @@ Video and TikTok links (D20) come with step 7; stock per variant per location wi
 - **One tree, at most four levels** (Household › Kitchen › Basins › Round basins). A name appears once
   among its siblings, ignoring case; the address name is unique across the whole tree (`accessories`, or
   `phones-accessories` when another branch has it). A category never moves inside itself.
-- **Read whole, not paged** (`GET /categories`): it is the menu, a few hundred rows, and a picker needs
-  all of it. It comes flat, each straight after its parent, with `depth` and `path`; `?active=1` leaves
-  out categories that are off and everything under them.
+- **Read a level or a search at a time, paged** (`GET /categories`, D42): never the whole tree, which
+  grows with the marketplace. `filter[parent_id]` is the level (none for the top), in its own order;
+  `filter[search]` looks through every level, by name. Each row carries `depth`, `path` and
+  `ancestors` (top first, for the trail), loaded one level per query (`App\Support\TreeLineage`).
+  `filter[active]=1` leaves out categories that are off and everything under them;
+  `filter[can_hold]=<id>|new` keeps only the categories that one (with its branch) or a new one may sit
+  in, within the four levels and never inside itself. Pickers search it as you type (Next
+  `InfiniteSelect`); the Admin's page opens it level by level with `?in=`.
 - **Attributes flow down.** A category's products are described by its own attributes and its parents'
   (`Category::effectiveAttributes()`, in `GET /categories/{id}` as `effective_attributes`). Giving a
   category an attribute it already inherits is refused.

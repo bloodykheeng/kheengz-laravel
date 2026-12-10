@@ -6,20 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\CategoryTree;
+use App\Support\Like;
+use App\Support\PerPage;
+use App\Support\TreeLineage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The marketplace's category tree (D32): read by vendors to place products, kept by the Admin
- * (`manage catalogue`). The whole tree comes in one list, not paged: it is the menu, a few hundred
- * rows at most, and a picker needs all of it. docs/catalogue.md.
+ * (`manage catalogue`). Read a level or a search at a time, paged (D42), never the whole tree.
+ * docs/catalogue.md.
  */
 #[Group('Catalogue', 'Categories, attributes, units and category requests.', weight: 5)]
 class CategoryController extends Controller
@@ -28,33 +31,49 @@ class CategoryController extends Controller
 
     public function __construct(private CategoryTree $tree) {}
 
-    /** The tree, flat, in menu order. `?active=1` for pickers: only categories that are on, under parents that are on. */
+    /**
+     * One level of the tree, paged (D42: never the whole tree): `filter[parent_id]` (none for the top), in the
+     * Admin's order. `filter[search]` looks through every level instead, by name, each row with its path.
+     * Pickers add `filter[active]=1` (on, under parents that are on) and `filter[can_hold]` (`new`, or the id of
+     * the category being moved: only categories it may go inside, never its own branch, never too deep).
+     */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $all = Category::query()->withCount(['products', 'children'])->orderBy('sort_order')->orderBy('name')->get();
-        CategoryResource::withLineage($all);
+        $request->validate([
+            'filter.parent_id' => ['sometimes', 'nullable', 'string'],
+            'filter.search' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'filter.active' => ['sometimes', 'boolean'],
+            'filter.can_hold' => ['sometimes', 'string'],
+        ]);
+        $search = trim((string) $request->input('filter.search'));
 
-        if ($request->boolean('active')) {
-            $byId = $all->keyBy('id');
-            $all = $all->filter(function (Category $c) use ($byId) {
-                for ($node = $c; $node !== null; $node = $node->parent_id ? $byId[$node->parent_id] ?? null : null) {
-                    if (! $node->is_active) {
-                        return false;
-                    }
-                }
-
-                return true;
-            })->values();
+        $query = Category::query()->withCount(['products', 'children']);
+        if ($search !== '') {
+            Like::contains($query, 'name', $search)->orderBy('name');
+        } else {
+            $parentId = $request->input('filter.parent_id');
+            $query->where('parent_id', $parentId ?: null)->orderBy('sort_order')->orderBy('name');
+        }
+        if ($request->boolean('filter.active')) {
+            $off = Category::query()->where('is_active', false)->pluck('id')->map(fn ($id) => (string) $id)->all();
+            $query->whereNotIn('id', [...$off, ...TreeLineage::descendantIds(Category::class, $off, Category::MAX_DEPTH)]);
+        }
+        if ($request->filled('filter.can_hold')) {
+            $this->onlyThoseThatCanHold($query, (string) $request->input('filter.can_hold'));
         }
 
-        return CategoryResource::collection($this->inTreeOrder($all));
+        $page = $query->orderBy('id')->paginate(PerPage::from($request))->appends($request->query());
+        TreeLineage::apply($page->getCollection(), Category::class, Category::MAX_DEPTH);
+
+        return CategoryResource::collection($page);
     }
 
-    /** One category with its own attributes and, for the product form, its parents' too. */
+    /** One category with its own attributes, its parents (for breadcrumbs) and, for the product form, their attributes too. */
     public function show(Category $category): CategoryResource
     {
         $category->load('productAttributes.options')->loadCount(['products', 'children']);
         $category->setRelation('effectiveAttributes', $category->effectiveAttributes());
+        TreeLineage::apply([$category], Category::class, Category::MAX_DEPTH);
 
         return new CategoryResource($category);
     }
@@ -163,24 +182,34 @@ class CategoryController extends Controller
     }
 
     /**
-     * Each category straight after its parent, siblings in their chosen order: the order a tree reads in.
+     * Narrows a picker to the categories `$moving` may go inside: `new` (a category not made yet) fits under
+     * anything above the deepest level; an existing one never under itself or its own branch, and only where its
+     * branch still ends within Category::MAX_DEPTH.
      *
-     * @param  Collection<int, Category>  $all
-     * @return Collection<int, Category>
+     * @param  Builder<Category>  $query
      */
-    private function inTreeOrder(Collection $all): Collection
+    private function onlyThoseThatCanHold(Builder $query, string $moving): void
     {
-        // Walking from the top also leaves out anything under a parent that was filtered out.
-        $children = $all->groupBy(fn (Category $c) => $c->parent_id ?? '');
-        $out = collect();
-        $walk = function (string $parent) use (&$walk, $children, $out) {
-            foreach ($children[$parent] ?? [] as $category) {
-                $out->push($category);
-                $walk($category->id);
+        $height = 1;
+        $branch = [];
+        if ($moving !== 'new') {
+            $category = Category::query()->findOrFail($moving);
+            $level = [(string) $category->id];
+            $branch = [(string) $category->id];
+            while (($level = Category::query()->whereIn('parent_id', $level)->pluck('id')->map(fn ($id) => (string) $id)->all()) !== []) {
+                $branch = [...$branch, ...$level];
+                $height++;
             }
-        };
-        $walk('');
+        }
 
-        return $out;
+        // The ids at each depth, top first, one query a level: a parent may sit at most MAX_DEPTH - height deep.
+        $allowed = [];
+        $level = Category::query()->whereNull('parent_id')->pluck('id')->map(fn ($id) => (string) $id)->all();
+        for ($depth = 1; $depth <= Category::MAX_DEPTH - $height && $level !== []; $depth++) {
+            $allowed = [...$allowed, ...$level];
+            $level = Category::query()->whereIn('parent_id', $level)->pluck('id')->map(fn ($id) => (string) $id)->all();
+        }
+
+        $query->whereIn('id', array_values(array_diff($allowed, $branch)));
     }
 }

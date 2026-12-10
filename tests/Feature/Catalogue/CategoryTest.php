@@ -13,19 +13,48 @@ beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 
-it('builds the tree and reads it back flat, each under its parent, with paths', function () {
+it('builds the tree and reads it a level at a time, paged, with paths and breadcrumbs', function () {
     actingAsAdmin();
 
     $household = $this->postJson('/api/v1/categories', ['name' => 'Household', 'icon' => 'pi-home'])->assertCreated()->json('data');
     $kitchen = $this->postJson('/api/v1/categories', ['name' => 'Kitchen', 'parent_id' => $household['id']])->assertCreated()->json('data');
-    $this->postJson('/api/v1/categories', ['name' => 'Basins', 'parent_id' => $kitchen['id']])->assertCreated()
+    $basins = $this->postJson('/api/v1/categories', ['name' => 'Basins', 'parent_id' => $kitchen['id']])->assertCreated()
         ->assertJsonPath('data.path', 'Household › Kitchen › Basins')
         ->assertJsonPath('data.depth', 3)
-        ->assertJsonPath('data.slug', 'basins');
+        ->assertJsonPath('data.slug', 'basins')->json('data');
     $this->postJson('/api/v1/categories', ['name' => 'Garden'])->assertCreated();
 
+    // The top level only, never the whole tree (D42).
     $this->getJson('/api/v1/categories')->assertOk()
-        ->assertJsonPath('data.*.name', ['Household', 'Kitchen', 'Basins', 'Garden']);
+        ->assertJsonPath('data.*.name', ['Household', 'Garden'])
+        ->assertJsonPath('data.0.children_count', 1)
+        ->assertJsonPath('meta.total', 2);
+    $this->getJson("/api/v1/categories?filter[parent_id]={$kitchen['id']}")->assertOk()
+        ->assertJsonPath('data.*.path', ['Household › Kitchen › Basins'])
+        ->assertJsonPath('data.0.ancestors.*.name', ['Household', 'Kitchen']);
+    $this->getJson("/api/v1/categories/{$basins['id']}")->assertJsonPath('data.ancestors.*.id', [$household['id'], $kitchen['id']]);
+});
+
+it('searches every level by name, pages long levels, and offers pickers only what fits', function () {
+    actingAsAdmin();
+    $household = Category::factory()->create(['name' => 'Household']);
+    $kitchen = Category::factory()->under($household)->create(['name' => 'Kitchen']);
+    $basins = Category::factory()->under($kitchen)->create(['name' => 'Basins']);
+    $deep = Category::factory()->under($basins)->create(['name' => 'Round basins']);
+    Category::factory()->count(6)->create();
+
+    $this->getJson('/api/v1/categories?filter[search]=basin')->assertOk()
+        ->assertJsonPath('data.*.path', ['Household › Kitchen › Basins', 'Household › Kitchen › Basins › Round basins']);
+    // Seven at the top, five to a page.
+    $this->getJson('/api/v1/categories')->assertJsonPath('meta.total', 7)->assertJsonCount(5, 'data');
+
+    // A new category may go under anything but the fourth level.
+    $names = collect($this->getJson('/api/v1/categories?filter[search]=basin&filter[can_hold]=new')->json('data'))->pluck('name');
+    expect($names->all())->toBe(['Basins']);
+    // Moving Kitchen (two deep with what is inside) never lands in its own branch or too deep.
+    $names = collect($this->getJson("/api/v1/categories?filter[can_hold]={$kitchen->id}&per_page=50")->json('data'))->pluck('name');
+    expect($names)->toContain('Household')->not->toContain('Kitchen')->not->toContain('Basins')->not->toContain('Round basins');
+    expect($deep->fresh()->depth())->toBe(4);
 });
 
 it('keeps names unique among siblings only, and slugs unique across the tree', function () {
@@ -84,7 +113,7 @@ it('gives children their parents\' attributes, and lists only categories that ar
         ->assertUnprocessable()->assertJsonValidationErrors('attributes.0.id');
 
     $fx['household']->update(['is_active' => false]);
-    $names = collect($this->getJson('/api/v1/categories?active=1')->json('data'))->pluck('name');
+    $names = collect($this->getJson('/api/v1/categories?filter[search]=s&filter[active]=1&per_page=50')->json('data'))->pluck('name');
     expect($names)->not->toContain('Household')->not->toContain('Basins');
 });
 

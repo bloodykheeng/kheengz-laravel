@@ -42,11 +42,11 @@ it('moves a category only among its siblings, and the tree reads in that order',
     expect($bathroom->sort_order)->toBe(2)->and($garden->sort_order)->toBe(2);
 
     $this->postJson("/api/v1/categories/{$bathroom->id}/move", ['direction' => 'up'])->assertOk();
-    $this->getJson('/api/v1/categories')->assertJsonPath('data.*.name', ['Household', 'Bathroom', 'Kitchen', 'Garden']);
+    $this->getJson("/api/v1/categories?filter[parent_id]={$household->id}")->assertJsonPath('data.*.name', ['Bathroom', 'Kitchen']);
 
     // Already last among the top categories: nothing moves.
     $this->postJson("/api/v1/categories/{$garden->id}/move", ['direction' => 'down'])->assertOk();
-    $this->getJson('/api/v1/categories')->assertJsonPath('data.3.name', 'Garden');
+    $this->getJson('/api/v1/categories')->assertJsonPath('data.*.name', ['Household', 'Garden']);
     expect($kitchen->fresh()->sort_order)->toBe(2);
 });
 
