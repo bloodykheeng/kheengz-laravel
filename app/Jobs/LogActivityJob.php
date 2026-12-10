@@ -3,13 +3,11 @@
 namespace App\Jobs;
 
 use App\Models\Activity;
+use App\Support\IpPlace;
 use Carbon\Carbon;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Cache;
 use Jenssegers\Agent\Agent;
-use Stevebauman\Location\Facades\Location;
-use Stevebauman\Location\Position;
 
 /**
  * Writes one audit entry, off the request thread.
@@ -44,7 +42,7 @@ class LogActivityJob implements ShouldQueue
 
     public function handle(): void
     {
-        $location = $this->ip ? $this->locate($this->ip) : null;
+        $location = IpPlace::find($this->ip);
 
         $agent = new Agent;
         $agent->setUserAgent($this->userAgent ?? '');
@@ -101,38 +99,5 @@ class LogActivityJob implements ShouldQueue
                 'subject_id' => $this->subjectId,
             ])->save();
         }
-    }
-
-    /**
-     * Geolocate an IP at most once per day.
-     *
-     * The provider lookup is an external HTTP call. Private and reserved addresses (local
-     * dev, LAN) resolve to nothing, so those skip it entirely. A hit is cached for a day
-     * because a location is stable; a miss is cached for only ten minutes, so one transient
-     * provider failure does not blank coordinates for a full day.
-     */
-    private function locate(string $ip): ?Position
-    {
-        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-            return null;
-        }
-
-        $key = 'geoip:'.$ip;
-        $cached = Cache::get($key);
-
-        if ($cached instanceof Position) {
-            return $cached;
-        }
-
-        // 'unresolved' sentinel: a recent failure, don't hammer the provider again yet.
-        if ($cached === 'unresolved') {
-            return null;
-        }
-
-        $position = Location::get($ip) ?: null;
-
-        Cache::put($key, $position ?: 'unresolved', $position ? now()->addDay() : now()->addMinutes(10));
-
-        return $position instanceof Position ? $position : null;
     }
 }
