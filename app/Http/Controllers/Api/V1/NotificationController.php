@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\Like;
 use App\Support\PerPage;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -21,10 +22,14 @@ use Illuminate\Support\Collection;
 class NotificationController extends Controller
 {
     #[QueryParameter('filter[unread]', 'Only notices not yet read.', type: 'boolean')]
+    #[QueryParameter('filter[search]', 'Words in the title or the text.', type: 'string')]
     public function index(Request $request): JsonResponse
     {
+        $search = trim((string) ($request->validate(['filter.search' => ['nullable', 'string', 'max:80']])['filter']['search'] ?? ''));
         $page = $this->visible($request)
             ->when($request->boolean('filter.unread'), fn ($q) => $q->whereNull('read_at'))
+            // The title and text the notice was written with (KheengzNotification::toArray); MySQL and SQLite both read JSON paths.
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::contains($w, "json_extract(data, '$.title')", $search), "json_extract(data, '$.body')", $search, 'or')))
             ->paginate(PerPage::from($request, 10, 50))
             ->appends($request->query());
 

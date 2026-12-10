@@ -67,7 +67,7 @@ class ShopOrderMoney
                 $shopOrder->loadMissing('order', 'shop');
                 $amount = 'UGX '.number_format($shopOrder->total);
                 $phone = Phone::local($shopOrder->order->buyer_phone);
-                $this->notifier->admins(new MoneyNotice('warning', "Refund {$amount} for {$ref}", "{$shopOrder->shop->name}'s part was paid online and is {$shopOrder->status->value}. Send it back to {$phone} and record it on Refunds.", '/dashboard/refunds'));
+                $this->notifier->admins(new MoneyNotice('warning', "Refund {$amount} for {$ref}", "{$shopOrder->shop->name}'s part was paid online and is {$shopOrder->status->value}. Send it back to {$phone} and record it on Refunds.", '/dashboard/refunds?view=owed'));
                 $this->notifier->smsAdmins("Kheengz: refund {$amount} to {$phone} for {$ref} ({$shopOrder->status->value}). Record it on Refunds.");
             });
         }

@@ -37,6 +37,20 @@ final class TestOrderNotice extends KheengzNotification
     }
 }
 
+it('searches the caller’s notices by title and text, words taken as typed', function () {
+    $owner = User::factory()->create();
+    $owner->notify(new TestOrderNotice('New order HN-1'));
+    $owner->notify(new TestOrderNotice('Payout sent 100%'));
+    User::factory()->create()->notify(new TestOrderNotice('New order of someone else'));
+    $this->actingAs($owner, 'sanctum');
+
+    $this->getJson('/api/v1/notifications?filter[search]=order HN')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.title', 'New order HN-1');
+    $this->getJson('/api/v1/notifications?filter[search]=basins')->assertJsonPath('meta.total', 2);
+    $this->getJson('/api/v1/notifications?filter[search]=100%')->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/v1/notifications?filter[search]=%25%25')->assertJsonPath('meta.total', 0);
+    $this->getJson('/api/v1/notifications?filter[search]=title')->assertJsonPath('meta.total', 0);
+});
+
 it('lists, counts and marks read only the caller’s own notices', function () {
     $owner = User::factory()->create();
     $owner->notify(new TestOrderNotice('New order HN-1'));
