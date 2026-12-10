@@ -2,6 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Buyer;
+use App\Models\Order;
+use App\Models\Shop;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\ProductCatalogue;
@@ -15,7 +18,8 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Removes the throwaway accounts the browser suite creates (`e2e-…@example.com`), and the vendors
  * that only they run (with their shops and everything in them, payout destinations, papers and
- * memberships, homepage blocks, logos and banners), so Users and Vendors are not cluttered by test runs. Playwright's global teardown
+ * memberships, homepage blocks, logos and banners, delivery terms, riders, and the orders placed with
+ * those shops, with any buyer left with no other order), so Users and Vendors are not cluttered by test runs. Playwright's global teardown
  * runs it after every suite (kheengz-nextjs/e2e/global-teardown.ts).
  * Never in production: there it refuses and deletes nothing.
  */
@@ -46,6 +50,8 @@ class CleanupE2eAccounts extends Command
         DB::transaction(function () use ($users, $vendors, $catalogue, $homepage) {
             foreach ($vendors as $vendor) {
                 foreach ($vendor->shops as $shop) {
+                    $this->deleteOrders($shop);
+                    $shop->deliveryAreas()->delete();
                     $shop->homeSections()->get()->each(fn ($block) => $homepage->delete($block)); // with their pictures
                     $shop->products()->get()->each(fn ($product) => $catalogue->delete($product));
                     $shop->sections()->get()->each->delete(); // each, so the photos go too
@@ -56,6 +62,7 @@ class CleanupE2eAccounts extends Command
                     Storage::disk('public')->delete(array_filter([$shop->logo_path, $shop->banner_path]));
                     $shop->delete();
                 }
+                $vendor->riders()->delete();
                 $vendor->payoutDestinations()->delete();
                 $vendor->documents->each->delete(); // each, so the files go too
                 $vendor->members()->detach();
@@ -72,5 +79,30 @@ class CleanupE2eAccounts extends Command
         $this->info("Deleted {$vendors->count()} throwaway vendor(s) and {$users->count()} account(s).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The shop's orders, before its products can go: each part with its items and steps, then every order left
+     * with no part, then every buyer left with no order (with their saved addresses).
+     */
+    private function deleteOrders(Shop $shop): void
+    {
+        $parts = $shop->shopOrders()->get();
+        $orderIds = $parts->pluck('order_id')->unique();
+
+        foreach ($parts as $part) {
+            $part->items()->delete();
+            $part->changes()->delete();
+            $part->delete();
+        }
+
+        $orders = Order::query()->whereIn('id', $orderIds)->whereDoesntHave('shopOrders')->get();
+        $buyerIds = $orders->pluck('buyer_id')->unique();
+        $orders->each->delete();
+
+        Buyer::query()->whereIn('id', $buyerIds)->whereDoesntHave('orders')->get()->each(function (Buyer $buyer) {
+            $buyer->addresses()->delete();
+            $buyer->delete();
+        });
     }
 }
