@@ -139,6 +139,23 @@ it('fixes an approved shop\'s name, address name and type, but not its descripti
     $this->putJson("/api/v1/shops/{$shop->id}", ['shop_type' => 'Electronics & phones'])->assertUnprocessable();
 });
 
+it('records when the business began as the first moment of that business day, never in the future', function () {
+    config(['app.business_timezone' => 'Africa/Kampala']);
+    [$vendor, $owner] = vendorWithOwner();
+    $shop = Shop::factory()->active()->for($vendor)->create(['slug' => 'homenest']);
+    $this->actingAs($owner, 'sanctum');
+
+    $this->putJson("/api/v1/shops/{$shop->id}", ['in_business_since' => '2019-03-01'])->assertOk()->assertJsonPath('data.in_business_since', '2019-03-01');
+    // Midnight in Kampala is 21:00 the day before in UTC; the storefront still says 1 March.
+    expect($shop->fresh()->in_business_since->format('Y-m-d H:i:s'))->toBe('2019-02-28 21:00:00');
+    $this->getJson('/api/v1/public/shops/homenest')->assertJsonPath('data.in_business_since', '2019-03-01');
+
+    $this->putJson("/api/v1/shops/{$shop->id}", ['in_business_since' => now()->addDays(2)->toDateString()])->assertJsonValidationErrors('in_business_since');
+    $this->putJson("/api/v1/shops/{$shop->id}", ['in_business_since' => '1 March 2019'])->assertJsonValidationErrors('in_business_since');
+    $this->putJson("/api/v1/shops/{$shop->id}", ['in_business_since' => null])->assertOk();
+    expect($shop->fresh()->in_business_since)->toBeNull();
+});
+
 it('suspends one shop and leaves the vendor\'s other shops selling', function () {
     [$vendor, $owner] = vendorWithOwner();
     [$stall, $other] = Shop::factory()->count(2)->active()->for($vendor)->create();

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Shop;
+use App\Support\BusinessDate;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,8 @@ class ShopResource extends JsonResource
             'description' => $this->description,
             'phone' => $this->phone,
             'email' => $this->email,
+            // A business day, sent as the day ("2019-03-01"), so no viewer's clock moves it (D42).
+            'in_business_since' => $this->in_business_since === null ? null : BusinessDate::dayOf($this->in_business_since)->toDateString(),
             'status' => $this->status,
             'status_reason' => $this->status_reason,
             'approved_at' => $this->approved_at,

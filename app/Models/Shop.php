@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Moment;
 use App\Contracts\HasSnapshotSchema;
 use App\Enums\CornerStyle;
 use App\Enums\FontPair;
@@ -75,6 +76,7 @@ class Shop extends Model implements HasSnapshotSchema
         'description',
         'phone',
         'email',
+        'in_business_since',
         'status',
         'status_reason',
         'approved_at',
@@ -103,6 +105,7 @@ class Shop extends Model implements HasSnapshotSchema
             'shop_type' => ShopType::class,
             'status' => ShopStatus::class,
             'approved_at' => 'datetime',
+            'in_business_since' => Moment::class,
             'allows_pickup' => 'boolean',
             'accepts_mobile_money' => 'boolean',
             'accepts_card' => 'boolean',
@@ -127,6 +130,7 @@ class Shop extends Model implements HasSnapshotSchema
             'description' => ['label' => 'Description', 'type' => 'string'],
             'phone' => ['label' => 'Phone', 'type' => 'string'],
             'email' => ['label' => 'Email', 'type' => 'string'],
+            'in_business_since' => ['label' => 'In business since', 'type' => 'datetime'],
             'status' => ['label' => 'Status', 'type' => 'string'],
             'status_reason' => ['label' => 'Reason', 'type' => 'string'],
             'allows_pickup' => ['label' => 'Buyers may collect', 'type' => 'boolean'],
@@ -302,6 +306,12 @@ class Shop extends Model implements HasSnapshotSchema
     public function categoryRequests(): HasMany
     {
         return $this->hasMany(CategoryRequest::class);
+    }
+
+    /** @return HasMany<DeliveryAreaRequest, $this> */
+    public function deliveryAreaRequests(): HasMany
+    {
+        return $this->hasMany(DeliveryAreaRequest::class);
     }
 
     /** @return BelongsTo<User, $this> */

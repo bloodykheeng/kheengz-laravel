@@ -62,7 +62,9 @@ and the screen refetches (dashboard-patterns "A decision someone else already ma
 - **Each shop is reviewed**, and the version reviewed is the version approved: a shop cannot be edited
   while Pending review (`ShopPolicy::update`).
 - **An approved shop keeps its name, address name and type**, so it cannot turn into a different shop
-  after approval; the description, phone and email stay editable. A vendor's checked identity (name,
+  after approval; the description, phone, email and **in business since** stay editable. In business since
+  (D42) is the day the business began, not the day it joined: a business day up to today, stored as its first
+  moment in UTC (`Moment` cast), sent as the day (`2019-03-01`), and shown to buyers as the year. A vendor's checked identity (name,
   kind, NIN, registration) is fixed the same way once approved. Support changes them.
 - **Address names** (`ShopSlug`): 3 to 40 small letters, digits and single hyphens, never one of the
   platform's own (`Shop::RESERVED_SLUGS`: admin, api, pay, checkout…), never another shop's.

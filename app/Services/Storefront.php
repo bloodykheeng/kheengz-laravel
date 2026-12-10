@@ -20,6 +20,7 @@ use App\Models\Shop;
 use App\Models\ShopHomeSection;
 use App\Models\ShopHomeSectionItem;
 use App\Models\ShopSection;
+use App\Support\BusinessDate;
 use App\Support\Like;
 use App\Support\Quantity;
 use Illuminate\Database\Eloquent\Builder;
@@ -211,6 +212,8 @@ class Storefront
         return [
             ...$this->shopCard($shop),
             'description' => $shop->description,
+            // The business day it began (D42), for "In business since 2019".
+            'in_business_since' => $shop->in_business_since === null ? null : BusinessDate::dayOf($shop->in_business_since)->toDateString(),
             'sections' => $sections,
             'locations' => $shop->locations->map(fn (Location $l) => ['name' => $l->name, 'address' => $l->address, 'area' => $l->area, 'opening_hours' => $l->opening_hours, 'is_default' => $l->is_default])->values(),
             // Whether buyers may collect (D40). Delivery to a place is priced at checkout, by the shop's nearest terms (D42).

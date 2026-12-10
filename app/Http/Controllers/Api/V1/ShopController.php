@@ -13,6 +13,7 @@ use App\Rules\PhoneNumber;
 use App\Rules\ShopSlug;
 use App\Services\ShopHomepage;
 use App\Services\ShopReviews;
+use App\Support\BusinessDate;
 use App\Support\PerPage;
 use App\Support\Phone;
 use App\Traits\LoggableTrait;
@@ -96,7 +97,7 @@ class ShopController extends Controller
         $by = $request->user()->id;
         $shop = DB::transaction(function () use ($vendor, $validated, $by, $request) {
             $shop = $vendor->shops()->create([
-                ...collect($validated)->only(['name', 'slug', 'shop_type', 'description', 'phone', 'email'])->all(),
+                ...collect($validated)->only(['name', 'slug', 'shop_type', 'description', 'phone', 'email', 'in_business_since'])->all(),
                 'status' => ShopStatus::Draft,
                 'created_by' => $by,
                 'updated_by' => $by,
@@ -193,6 +194,8 @@ class ShopController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'phone' => [$required, 'string', new PhoneNumber],
             'email' => ['sometimes', 'nullable', 'email', 'max:190'],
+            // A business day (D42), up to today in the business's own calendar; stored as its first moment (Moment).
+            'in_business_since' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before_or_equal:'.BusinessDate::today()->toDateString()],
         ];
     }
 

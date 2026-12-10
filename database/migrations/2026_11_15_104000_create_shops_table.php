@@ -23,6 +23,9 @@ return new class extends Migration
             $table->string('description', 1000)->nullable();
             $table->string('phone', 20);                           // digits with 256; on the shop page
             $table->string('email')->nullable();
+            // When the business began, not when it joined Kheengz (D42): the first moment of that business day, in
+            // UTC, through the Moment cast. Optional; shown to buyers as "In business since 2019".
+            $table->dateTime('in_business_since')->nullable();
 
             $table->string('status', 30)->default('Draft')->index()->comment('Draft, Pending review, Changes requested, Active, Rejected, Suspended, Closed (App\\Enums\\ShopStatus)');
             $table->string('status_reason', 500)->nullable();      // the Admin's latest reason, shown to the vendor
