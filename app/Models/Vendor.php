@@ -93,6 +93,12 @@ class Vendor extends Model implements HasSnapshotSchema
         return $this->roleOf($user) === VendorMemberRole::Owner;
     }
 
+    /** @return HasMany<Rider, $this> */
+    public function riders(): HasMany
+    {
+        return $this->hasMany(Rider::class);
+    }
+
     /** @return BelongsToMany<User, $this, VendorUser, 'membership'> */
     public function members(): BelongsToMany
     {

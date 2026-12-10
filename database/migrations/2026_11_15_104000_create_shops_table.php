@@ -43,6 +43,10 @@ return new class extends Migration
             $table->string('corner_style', 20)->nullable()->comment('Rounded, Soft, Square (App\\Enums\\CornerStyle)');
             $table->string('tagline', 120)->nullable();            // one line under the name
 
+            // Buyers may collect from the shop's location instead of a delivery (D7, D40); its delivery areas are
+            // in shop_delivery_areas.
+            $table->boolean('allows_pickup')->default(true);
+
             // This shop's own terms when they differ from the platform's (D23, D28); null = the platform's.
             $table->unsignedInteger('commission_bps')->nullable();
             $table->unsignedInteger('debt_limit_amount')->nullable();

@@ -12,6 +12,7 @@ use App\Enums\VendorStatus;
 use App\Models\Concerns\RefreshesStorefront;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -72,6 +73,7 @@ class Shop extends Model implements HasSnapshotSchema
         'approved_at',
         'approved_by',
         'payout_destination_id',
+        'allows_pickup',
         'commission_bps',
         'debt_limit_amount',
         'debt_limit_days',
@@ -92,6 +94,7 @@ class Shop extends Model implements HasSnapshotSchema
             'shop_type' => ShopType::class,
             'status' => ShopStatus::class,
             'approved_at' => 'datetime',
+            'allows_pickup' => 'boolean',
             'commission_bps' => 'integer',
             'debt_limit_amount' => 'integer',
             'debt_limit_days' => 'integer',
@@ -112,6 +115,7 @@ class Shop extends Model implements HasSnapshotSchema
             'email' => ['label' => 'Email', 'type' => 'string'],
             'status' => ['label' => 'Status', 'type' => 'string'],
             'status_reason' => ['label' => 'Reason', 'type' => 'string'],
+            'allows_pickup' => ['label' => 'Buyers may collect', 'type' => 'boolean'],
             'commission_bps' => ['label' => 'Commission (basis points)', 'type' => 'number'],
             'debt_limit_amount' => ['label' => 'Debt limit (UGX)', 'type' => 'number'],
             'debt_limit_days' => ['label' => 'Debt limit (days)', 'type' => 'number'],
@@ -125,7 +129,6 @@ class Shop extends Model implements HasSnapshotSchema
         ];
     }
 
-    /** Where buyers find it: `homenest.kheengz.com` (config app.shops_domain, D26). */
     /**
      * Its look as buyers see it: what the vendor chose, and the shop type's defaults for the rest (D19, D38).
      *
@@ -147,6 +150,7 @@ class Shop extends Model implements HasSnapshotSchema
         ];
     }
 
+    /** Where buyers find it: `homenest.kheengz.com` (config app.shops_domain, D26). */
     public function address(): string
     {
         return $this->slug.'.'.config('app.shops_domain');
@@ -215,6 +219,29 @@ class Shop extends Model implements HasSnapshotSchema
     public function locations(): HasMany
     {
         return $this->hasMany(Location::class);
+    }
+
+    /** @return HasMany<ShopDeliveryArea, $this> */
+    public function deliveryAreas(): HasMany
+    {
+        return $this->hasMany(ShopDeliveryArea::class);
+    }
+
+    /** @return HasMany<ShopOrder, $this> */
+    public function shopOrders(): HasMany
+    {
+        return $this->hasMany(ShopOrder::class);
+    }
+
+    /**
+     * Who runs it and hears about it: the vendor's Owners and the Staff given this shop.
+     *
+     * @return Collection<int, User>
+     */
+    public function people(): Collection
+    {
+        return $this->vendor->members()->wherePivot('role', VendorMemberRole::Owner->value)->get()
+            ->merge($this->staff()->get())->unique('id')->values();
     }
 
     /** @return HasMany<ShopReview, $this> */

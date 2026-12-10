@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\RefreshesStorefront;
+use App\Support\Quantity;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -78,6 +79,21 @@ class ProductVariant extends Model
             ->sortBy(fn (ProductOptionValue $v) => $v->option->position)
             ->pluck('value')
             ->implode(' / ');
+    }
+
+    /**
+     * The price of one unit when buying `$quantity` (D17): the lowest price break the quantity reaches, else the
+     * variant's price.
+     */
+    public function unitPriceFor(string $quantity): int
+    {
+        $milli = Quantity::toMilli($quantity);
+        $break = $this->priceBreaks
+            ->filter(fn (PriceBreak $b) => Quantity::toMilli($b->min_quantity) <= $milli)
+            ->sortBy('unit_price')
+            ->first();
+
+        return $break === null ? $this->price : min($this->price, $break->unit_price);
     }
 
     /** @return BelongsTo<Product, $this> */

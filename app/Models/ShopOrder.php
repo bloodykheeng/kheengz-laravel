@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Fulfilment;
+use App\Enums\PaymentMethod;
+use App\Enums\ShopOrderStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * The part of an order one shop fulfils (D7, D34, D40). Moved on only by App\Services\OrderFulfilment, which keeps
+ * its stock and its history in step. docs/orders.md.
+ *
+ * @property string $id
+ * @property string $order_id
+ * @property int $sequence
+ * @property string $shop_id
+ * @property string $location_id
+ * @property Fulfilment $fulfilment
+ * @property PaymentMethod $payment_method
+ * @property ShopOrderStatus $status
+ * @property int $delivery_fee
+ * @property string|null $usual_time
+ * @property int $items_total
+ * @property int $total
+ * @property string|null $rider_id
+ * @property string|null $rider_name
+ * @property string|null $rider_phone
+ * @property Carbon|null $reminded_at
+ * @property Carbon $created_at
+ * @property-read Order $order
+ * @property-read Shop $shop
+ * @property-read Location $location
+ * @property-read Collection<int, OrderItem> $items
+ * @property-read Collection<int, ShopOrderStatusChange> $changes
+ */
+class ShopOrder extends Model
+{
+    use HasUlids;
+
+    /** Hours a shop has to confirm before it is reminded, and before its part is cancelled (D40). */
+    public const REMIND_AFTER_HOURS = 2;
+
+    public const CANCEL_AFTER_HOURS = 24;
+
+    protected $fillable = [
+        'order_id', 'sequence', 'shop_id', 'location_id', 'fulfilment', 'payment_method', 'status',
+        'delivery_fee', 'usual_time', 'items_total', 'total', 'rider_id', 'rider_name', 'rider_phone', 'reminded_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'fulfilment' => Fulfilment::class,
+            'payment_method' => PaymentMethod::class,
+            'status' => ShopOrderStatus::class,
+            'sequence' => 'integer',
+            'delivery_fee' => 'integer',
+            'items_total' => 'integer',
+            'total' => 'integer',
+            'reminded_at' => 'datetime',
+        ];
+    }
+
+    /** KZ12260042-1: the order's number and this part's place in it. */
+    public function reference(): string
+    {
+        return "{$this->order->number}-{$this->sequence}";
+    }
+
+    /** When it is cancelled if the shop has not confirmed it (D40). */
+    public function confirmBy(): Carbon
+    {
+        return $this->created_at->copy()->addHours(self::CANCEL_AFTER_HOURS);
+    }
+
+    /**
+     * The shop orders of shops this account runs (Shop::scopeRunBy).
+     *
+     * @param  Builder<ShopOrder>  $query
+     * @return Builder<ShopOrder>
+     */
+    public function scopeRunBy(Builder $query, User $user): Builder
+    {
+        return $query->whereIn('shop_id', Shop::query()->runBy($user)->select('id'));
+    }
+
+    /** @return BelongsTo<Order, $this> */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    /** @return BelongsTo<Shop, $this> */
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
+    }
+
+    /** @return BelongsTo<Location, $this> */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    /** @return BelongsTo<Rider, $this> */
+    public function rider(): BelongsTo
+    {
+        return $this->belongsTo(Rider::class);
+    }
+
+    /** @return HasMany<OrderItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    /** @return HasMany<ShopOrderStatusChange, $this> */
+    public function changes(): HasMany
+    {
+        return $this->hasMany(ShopOrderStatusChange::class)->orderBy('created_at')->orderBy('id');
+    }
+}

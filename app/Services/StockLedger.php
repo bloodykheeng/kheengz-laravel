@@ -199,7 +199,6 @@ class StockLedger
 
         $variant->loadMissing(['product.shop.vendor', 'optionValues.option']);
         $shop = $variant->product->shop;
-        $people = $shop->vendor->members()->wherePivot('role', 'Owner')->get()->merge($shop->staff()->get())->unique('id');
-        Notification::send($people, new StockRunningLow($variant, Quantity::fromMilli($after)));
+        Notification::send($shop->people(), new StockRunningLow($variant, Quantity::fromMilli($after)));
     }
 }
