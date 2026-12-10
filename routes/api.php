@@ -52,7 +52,7 @@ Route::prefix('v1')->name('api.')->group(function () {
     // reads the sign-in's 20 (docs/rate-limits.md).
     // ── Sign in, confirm an email, reset a password ─────────────────────────
     // Vendor sign-up (`auth/register`) arrives with the vendors module.
-    Route::middleware('throttle:20,1')->group(function () {
+    Route::middleware('throttle:20,1,auth')->group(function () {
         Route::post('auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('auth/email/verify', [EmailVerificationController::class, 'verify'])->name('auth.email.verify');
         Route::post('auth/otp/request', [OtpPasswordResetController::class, 'requestOtp'])->name('auth.otp.request');
@@ -63,17 +63,17 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::post('vendor-applications', [VendorApplicationController::class, 'store'])->name('vendor-applications.store');
     });
     // A new code at most every 20 seconds or so per address, so the inbox is not flooded.
-    Route::post('auth/email/resend', [EmailVerificationController::class, 'resend'])->middleware('throttle:3,1')->name('auth.email.resend');
+    Route::post('auth/email/resend', [EmailVerificationController::class, 'resend'])->middleware('throttle:3,1,email-resend')->name('auth.email.resend');
 
     // ── The storefront, for buyers with no account (D38; docs/storefront.md) ─
     // Read only, and only what is on sale. The Next server caches these pages, so most reads never get here.
     // Results from the payment gateways (docs/payments.md): MarzPay signs its own; OlyCash's URL carries a token.
-    Route::middleware('throttle:120,1')->group(function () {
+    Route::middleware('throttle:120,1,webhooks')->group(function () {
         Route::post('webhooks/marzpay', [PaymentWebhookController::class, 'marzpay'])->name('webhooks.marzpay');
         Route::post('webhooks/olycash/{paymentId}/{token}', [PaymentWebhookController::class, 'olycash'])->name('webhooks.olycash');
     });
 
-    Route::prefix('public')->name('public.')->middleware('throttle:180,1')->group(function () {
+    Route::prefix('public')->name('public.')->middleware('throttle:180,1,storefront')->group(function () {
         Route::get('home', [StorefrontController::class, 'home'])->name('home');
         Route::get('categories', [StorefrontController::class, 'categories'])->name('categories');
         Route::get('categories/{slug}/products', [StorefrontController::class, 'category'])->name('categories.products');
@@ -103,7 +103,7 @@ Route::prefix('v1')->name('api.')->group(function () {
     });
 
     // ── Signed in ───────────────────────────────────────────────────────────
-    Route::middleware(['auth:sanctum', 'throttle:240,1'])->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:240,1,signed-in'])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('auth/profile', [AuthCheckController::class, 'profile'])->name('auth.profile');
         Route::post('auth/profile', [AuthCheckController::class, 'updateProfile'])->name('auth.profile.update');
@@ -347,7 +347,7 @@ Route::prefix('v1')->name('api.')->group(function () {
         });
         Route::middleware('can:own,shop')->group(function () {
             Route::put('shops/{shop}/payment-methods', [ShopMoneyController::class, 'paymentMethods'])->name('shop-money.payment-methods');
-            Route::post('shops/{shop}/pay-debt', [ShopMoneyController::class, 'payDebt'])->middleware('throttle:10,1')->name('shop-money.pay-debt');
+            Route::post('shops/{shop}/pay-debt', [ShopMoneyController::class, 'payDebt'])->middleware('throttle:10,1,debt-prompts')->name('shop-money.pay-debt');
             Route::post('shops/{shop}/payments/{payment}/sandbox', [ShopMoneyController::class, 'sandbox'])->name('shop-money.sandbox');
         });
         Route::middleware('can:view payments')->group(function () {
