@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\RiderResource;
 use App\Models\Rider;
 use App\Models\Vendor;
 use App\Rules\PhoneNumber;
@@ -12,6 +13,7 @@ use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
 
 /**
@@ -23,7 +25,7 @@ class RiderController extends Controller
 {
     use LoggableTrait;
 
-    public function index(Request $request, Vendor $vendor): JsonResponse
+    public function index(Request $request, Vendor $vendor): AnonymousResourceCollection
     {
         $riders = $vendor->riders()->withCount('shopOrders')
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$request->string('search').'%')->orWhere('phone', 'like', '%'.preg_replace('/\D/', '', (string) $request->string('search')).'%')))
@@ -31,7 +33,7 @@ class RiderController extends Controller
             ->orderByDesc('is_active')->orderBy('name')->orderBy('id', 'desc')
             ->paginate(PerPage::from($request))->appends($request->query());
 
-        return response()->json($riders->through(fn (Rider $r) => $this->data($r)));
+        return RiderResource::collection($riders);
     }
 
     public function store(Request $request, Vendor $vendor): JsonResponse
@@ -40,7 +42,7 @@ class RiderController extends Controller
         $rider = $vendor->riders()->create([...$validated, 'is_active' => true, 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id]);
         $this->logActivity('rider_added', "Rider {$rider->name} added to {$vendor->name}.", ['snapshot' => $this->buildModelSnapshot($rider)], $rider);
 
-        return response()->json(['message' => "{$rider->name} added.", 'data' => $this->data($rider)], 201);
+        return response()->json(['message' => "{$rider->name} added.", 'data' => new RiderResource($rider->loadCount('shopOrders'))], 201);
     }
 
     public function update(Request $request, Rider $rider): JsonResponse
@@ -51,7 +53,7 @@ class RiderController extends Controller
         $rider->update([...$validated, 'updated_by' => $request->user()->id]);
         $this->logActivity('rider_updated', "Rider {$rider->name} updated.", ['changes' => $this->buildChanges($rider, $before)], $rider);
 
-        return response()->json(['message' => 'Saved.', 'data' => $this->data($rider)]);
+        return response()->json(['message' => 'Saved.', 'data' => new RiderResource($rider->loadCount('shopOrders'))]);
     }
 
     public function destroy(Request $request, Rider $rider): JsonResponse
@@ -79,20 +81,5 @@ class RiderController extends Controller
             'plate' => ['nullable', 'string', 'max:20'],
             'is_active' => ['sometimes', 'boolean'],
         ], ['phone.unique' => 'You already have a rider with this number.']);
-    }
-
-    /** @return array<string, mixed> */
-    private function data(Rider $rider): array
-    {
-        return [
-            'id' => $rider->id,
-            'vendor_id' => $rider->vendor_id,
-            'name' => $rider->name,
-            'phone' => $rider->phone,
-            'plate' => $rider->plate,
-            'is_active' => $rider->is_active,
-            'orders_count' => $rider->shop_orders_count ?? $rider->shopOrders()->count(),
-            'created_at' => $rider->created_at,
-        ];
     }
 }
