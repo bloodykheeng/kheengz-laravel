@@ -110,13 +110,18 @@ final class Phone
         return null;
     }
 
-    /** `256772123456` to `256****456`, for screens a stranger might see. */
+    /**
+     * `256772123456` to `07** *** 456`, the way buyers write their number, for screens a stranger might see. Only the
+     * last three digits show; a foreign number keeps its country code (`+254*****321`).
+     */
     public static function mask(?string $phone): ?string
     {
         if (! $phone) {
             return null;
         }
 
-        return substr($phone, 0, 3).'****'.substr($phone, -3);
+        return str_starts_with($phone, '256') && strlen($phone) === 12
+            ? '0'.$phone[3].'** *** '.substr($phone, -3)
+            : '+'.substr($phone, 0, 3).str_repeat('*', max(strlen($phone) - 6, 1)).substr($phone, -3);
     }
 }

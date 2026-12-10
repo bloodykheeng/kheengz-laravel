@@ -42,12 +42,17 @@ class OrderNotices
         $toPay = $shopOrder->payment_method === PaymentMethod::OnDelivery ? ' Pay UGX '.number_format($shopOrder->total).($shopOrder->fulfilment === Fulfilment::Delivery ? ' on delivery.' : ' when you collect.') : '';
 
         $message = match ($to) {
-            ShopOrderStatus::Confirmed => "Kheengz: {$shop} confirmed your order {$ref}.".($shopOrder->fulfilment === Fulfilment::Delivery && $shopOrder->usual_time ? " It usually arrives in {$shopOrder->usual_time}." : ' We will tell you when it is ready to collect.'),
+            ShopOrderStatus::Confirmed => "Kheengz: {$shop} confirmed your order {$ref}.".match (true) {
+                $shopOrder->fulfilment === Fulfilment::Collect => ' We will tell you when it is ready to collect.',
+                filled($shopOrder->usual_time) => " Usual delivery time: {$shopOrder->usual_time}.",
+                default => ' We will tell you when it is on its way.',
+            },
             ShopOrderStatus::OutForDelivery => "Kheengz: your order {$ref} from {$shop} is on its way with {$shopOrder->rider_name}, ".Phone::local($shopOrder->rider_phone).".{$toPay}",
             ShopOrderStatus::ReadyForCollection => "Kheengz: your order {$ref} is ready to collect at {$shop}, {$shopOrder->location->name}, {$shopOrder->location->address}.{$toPay}",
             ShopOrderStatus::Cancelled => match ($by) {
                 OrderActor::Buyer => null,
                 OrderActor::Automatic => "Kheengz: {$shop} did not confirm your order {$ref} in time, so it is cancelled. Sorry.",
+                OrderActor::Kheengz => "Kheengz: we cancelled your order {$ref} from {$shop}.".($reason ? " Reason: {$reason}" : ''),
                 default => "Kheengz: {$shop} cannot fill your order {$ref}, so it is cancelled.".($reason ? " Reason: {$reason}" : ''),
             },
             default => null,

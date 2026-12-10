@@ -176,6 +176,7 @@ it('lets a buyer follow their orders, and anyone with the phone and number track
     $this->flushHeaders();
     $tracked = $this->postJson('/api/v1/public/orders/track', ['phone' => '0772 123456', 'number' => strtolower($number)])->assertOk();
     expect($tracked->json('data'))->not->toHaveKey('street')
+        ->and($tracked->json('data.buyer_phone'))->toBe('07** *** 456')
         ->and($tracked->json('data.parts.0.status'))->toBe('Placed')
         ->and($tracked->json('data.parts.0.can_cancel'))->toBeFalse();
 

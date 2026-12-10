@@ -92,10 +92,10 @@ All queued (`SendSmsJob`, notifications), after the commit.
 | When | Buyer (SMS) | Shop |
 | --- | --- | --- |
 | Placed | Order number, total, track link | Bell `OrderPlaced` to its people, SMS to the shop's phone |
-| Confirmed | Confirmed, usual time | |
+| Confirmed | Confirmed, and the usual delivery time (or that we will tell them when it leaves, or is ready to collect) | |
 | Out for delivery | The rider's name and phone, what to pay | |
 | Ready for collection | Where, what to pay | |
-| Cancelled by the shop or Kheengz | Why | Bell `OrderCancelled` when Kheengz did it |
+| Cancelled by the shop or Kheengz | Who cancelled (the shop, or "we" for Kheengz) and why | Bell `OrderCancelled` when Kheengz did it |
 | Cancelled by the buyer | | Bell `OrderCancelled` |
 | Not confirmed in 2 h / 24 h | (24 h) cancelled, sorry | Bell + SMS reminder (2 h); bell (24 h) |
 
@@ -103,7 +103,7 @@ All queued (`SendSmsJob`, notifications), after the commit.
 
 - `GET public/orders` and `GET public/orders/{number}` with the buyer token: the buyer's own orders, whole.
 - `POST public/orders/track {phone, number}` with no token: the order without the street, directions or note,
-  and the phone masked. Limited per phone typed (`buyer-writes`), so guessing numbers runs into the limit.
+  and the phone masked to its last three digits (`07** *** 456`). Limited per phone typed (`buyer-writes`), so guessing numbers runs into the limit.
 
 ## The dashboard
 

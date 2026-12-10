@@ -57,7 +57,7 @@ it('takes a delivery from placed to delivered, selling the stock at the end', fu
 
     $this->getJson('/api/v1/shop-orders')->assertJsonPath('data.0.id', $part->id)->assertJsonPath('waiting', 1);
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed'])->assertOk()->assertJsonPath('data.status', 'Confirmed');
-    Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'confirmed your order') && str_contains($job->message, 'Same day'));
+    Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'confirmed your order') && str_contains($job->message, 'Usual delivery time: Same day.'));
 
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Out for delivery'])->assertJsonValidationErrors('rider_id');
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Out for delivery', 'rider_name' => 'Musa', 'rider_phone' => '0700 111222'])
@@ -72,6 +72,14 @@ it('takes a delivery from placed to delivered, selling the stock at the end', fu
 
     // Nothing moves on from delivered.
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Cancelled', 'reason' => 'x'])->assertJsonValidationErrors('status');
+});
+
+it('tells the buyer a delivery is coming even when the shop gave no usual time', function () {
+    ['part' => $part] = placedOrder();
+    $part->forceFill(['usual_time' => null])->save();
+
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed'])->assertOk();
+    Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'confirmed your order') && str_ends_with($job->message, 'We will tell you when it is on its way.'));
 });
 
 it('releases the stock when a shop cancels, and makes it say why', function () {
@@ -131,7 +139,9 @@ it('keeps other vendors out, and lets Kheengz only see and cancel', function () 
     actingAsAdmin();
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed'])->assertForbidden();
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Cancelled', 'reason' => 'Shop unreachable'])->assertOk()
-        ->assertJsonPath('data.changes.1.actor', 'Kheengz');
+        ->assertJsonPath('data.changes.1.actor', 'Kheengz')
+        ->assertJsonPath('data.shop.phone', $part->shop->phone);
+    Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'we cancelled your order') && str_ends_with($job->message, 'Reason: Shop unreachable'));
 });
 
 it('reminds a shop at two hours and cancels at twenty four', function () {

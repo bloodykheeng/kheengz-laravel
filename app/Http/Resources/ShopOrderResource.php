@@ -40,7 +40,7 @@ class ShopOrderResource extends JsonResource
             'confirm_by' => $this->status === ShopOrderStatus::Placed ? $this->confirmBy()->toISOString() : null,
             'reminded_at' => $this->reminded_at,
             'rider' => $this->rider_name === null ? null : ['id' => $this->rider_id, 'name' => $this->rider_name, 'phone' => $this->rider_phone],
-            'shop' => $this->whenLoaded('shop', fn () => ['id' => $this->shop->id, 'name' => $this->shop->name, 'slug' => $this->shop->slug, 'vendor_id' => $this->shop->vendor_id]),
+            'shop' => $this->whenLoaded('shop', fn () => ['id' => $this->shop->id, 'name' => $this->shop->name, 'slug' => $this->shop->slug, 'vendor_id' => $this->shop->vendor_id, 'phone' => $this->shop->phone]),
             'location' => $this->whenLoaded('location', fn () => ['id' => $this->location->id, 'name' => $this->location->name, 'address' => $this->location->address, 'area' => $this->location->area]),
             'buyer' => [
                 'name' => $order->buyer_name,

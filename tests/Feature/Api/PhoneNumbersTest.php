@@ -43,3 +43,9 @@ it('saves an account phone in the one stored shape', function () {
 
     expect(User::query()->firstWhere('email', 'kato@example.com')->phone)->toBe('256772123456');
 });
+
+it('masks a number the way buyers write it, showing only the last three digits', function () {
+    expect(Phone::mask('256772123456'))->toBe('07** *** 456')
+        ->and(Phone::mask('254712987321'))->toBe('+254******321')
+        ->and(Phone::mask(null))->toBeNull();
+});
