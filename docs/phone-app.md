@@ -88,6 +88,21 @@ it reached Kheengz. Who: the shop's people (`can:fulfil,shop`).
 
 Tests: `tests/Feature/Orders/RecordedOrdersTest.php`.
 
+## Stock changes and photos from the phone
+
+- **Stock** (`POST products/{product}/stock`, the same endpoint as the website): optional `id` (the change's ULID made on
+  the phone) and `recorded_at`. A repeat answers 200 "Already saved." with the stock card, never moving stock twice; an id
+  from another product is a 409. The movement keeps `recorded_at` (clamped to now) and `device`; `created_at` is when it
+  reached Kheengz. A move keeps the phone's id on its "Moved out" half. A count sets the shelf figure when it arrives.
+- **Photos** (`POST products/{product}/photos`): the phone sends one photo at a time with `id`; the photo keeps that id,
+  and the same photo sent again answers 200 "Already saved." (never a second copy). Re-encoded to WebP as always.
+- **What the phone gets for each product** (`SaleProductResource`): every photo (`id`, `url`, `thumb_url`; files fetched
+  when shown), the shop's `locations`, and per kind `on_hand`, `low_stock_at` and `levels` (each place's on hand and
+  held), besides price, breaks and free stock.
+
+Tests: `tests/Feature/Orders/RecordedOrdersTest.php` ("a stock change made on the phone once"),
+`tests/Feature/Catalogue/ProductPhotoTest.php` ("a photo sent from the phone once").
+
 ## What the phone keeps
 
 Open orders and the last 90 days of the rest (`SyncKinds::KEEP_DAYS`); `sync/shop_orders/ids` lists the same window,

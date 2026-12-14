@@ -34,6 +34,14 @@ class ProductPhotoController extends Controller
     /** Files (`photos[]`), or one `url`. Added after the photos already there. */
     public function store(Request $request, Product $product, ImageFromLink $links): JsonResponse
     {
+        // A photo sent from the phone app, maybe after a dropped network (docs/phone-app.md): one at a time with its id
+        // made on the phone; the same photo sent again is answered as saved, never stored twice.
+        $phoneId = $request->filled('id') ? strtolower((string) $request->input('id')) : null;
+        if ($phoneId !== null && ($saved = ProductPhoto::query()->find($phoneId))) {
+            abort_if($saved->product_id !== $product->id, 409, 'That photo belongs to another product.');
+
+            return response()->json(['message' => 'Already saved.', 'data' => ProductPhotoResource::collection($product->photos()->get())]);
+        }
         $room = Product::MAX_PHOTOS - $product->photos()->count();
         abort_if($room <= 0, 422, 'A product can have '.Product::MAX_PHOTOS.' photos. Remove one to add another.');
 
@@ -41,6 +49,7 @@ class ProductPhotoController extends Controller
             'photos' => ['required_without:url', 'array', 'max:'.$room],
             'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::MAX_KB],
             'url' => ['required_without:photos', 'nullable', 'string', 'max:2048'],
+            'id' => ['nullable', 'string', 'ulid'],
         ], [
             'photos.max' => "You can add {$room} more photo".($room === 1 ? '' : 's').'.',
             'photos.*.mimes' => 'Use JPG, PNG or WebP photos.',
@@ -61,12 +70,18 @@ class ProductPhotoController extends Controller
         $added = collect();
         foreach ($sources as $source) {
             $stored = ProductImage::store($source['bytes'], $folder, $source['field']);
-            $added->push($product->photos()->create([
+            $photo = $product->photos()->make([
                 ...$stored,
                 'position' => $position++,
                 'source_url' => $source['source_url'],
                 'created_by' => $request->user()->id,
-            ]));
+            ]);
+            // The phone's id for its one photo.
+            if ($phoneId !== null && count($sources) === 1) {
+                $photo->setAttribute('id', $phoneId);
+            }
+            $photo->save();
+            $added->push($photo);
         }
 
         $this->logActivity('product_photos_added', $added->count().' photo'.($added->count() === 1 ? '' : 's')." added to {$product->name}.", ['photos' => $added->pluck('path')->all()], $product);

@@ -6,6 +6,7 @@ use App\Enums\StockMovementReason;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * One change to a stock level, with the figures after it. Written once by StockLedger, never edited:
@@ -22,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $note
  * @property string|null $source_type
  * @property string|null $source_id
+ * @property Carbon|null $recorded_at
+ * @property string|null $device
  * @property-read ProductVariant $variant
  * @property-read Location $location
  * @property-read User|null $createdBy
@@ -36,6 +39,8 @@ class StockMovement extends Model
         'product_variant_id',
         'location_id',
         'reason',
+        'recorded_at',
+        'device',
         'on_hand_change',
         'reserved_change',
         'on_hand_after',
@@ -50,6 +55,7 @@ class StockMovement extends Model
     {
         return [
             'reason' => StockMovementReason::class,
+            'recorded_at' => 'datetime',
             'on_hand_change' => 'decimal:3',
             'reserved_change' => 'decimal:3',
             'on_hand_after' => 'decimal:3',

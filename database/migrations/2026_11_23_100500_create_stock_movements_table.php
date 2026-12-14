@@ -29,6 +29,8 @@ return new class extends Migration
             $table->ulid('source_id')->nullable();
             $table->timestamp('created_at')->useCurrent();
             $table->ulid('created_by')->nullable();              // null: the system (an order, a timeout)
+            $table->timestamp('recorded_at')->nullable();        // when it happened on the phone app (clamped; D45)
+            $table->string('device', 255)->nullable();           // the app's token name when sent from a phone
 
             $table->index(['product_variant_id', 'created_at']);
             $table->index(['location_id', 'created_at']);

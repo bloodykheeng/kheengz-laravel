@@ -13,6 +13,7 @@ use App\Models\ProductOptionValue;
 use App\Models\ShopLedgerEntry;
 use App\Models\ShopOrder;
 use App\Models\StockLevel;
+use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -134,4 +135,25 @@ it('sends a product to the phone again when its stock changes, so its free count
 
     $this->getJson('/api/v1/sync/changes?since='.urlencode($since))->assertJsonPath('changed', ['shop_orders', 'products']);
     $this->getJson('/api/v1/sync/products?since='.urlencode($since))->assertJsonPath('data.0.variants.0.free', '6');
+});
+
+it('takes a stock change made on the phone once, at the phone\'s time, and the phone gets the new figures', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    $location = $shop->locations()->sole();
+    $id = strtolower((string) Str::ulid());
+    $change = ['id' => $id, 'variant_id' => $variant->id, 'location_id' => $location->id, 'reason' => 'Received', 'quantity' => '5', 'recorded_at' => now()->subHour()->toIso8601ZuluString(), 'note' => 'Delivery from the depot'];
+
+    $this->postJson("/api/v1/products/{$variant->product_id}/stock", $change)->assertCreated();
+    $this->postJson("/api/v1/products/{$variant->product_id}/stock", [...$change, 'id' => strtoupper($id)])->assertOk()->assertJsonPath('message', 'Already saved.');
+    expect(levelOf($variant->id))->toBe(['15.000', '0.000']);
+
+    $movement = StockMovement::query()->findOrFail($id);
+    expect($movement->recorded_at->lessThan(now()->subMinutes(50)))->toBeTrue()
+        ->and($movement->created_at->greaterThan($movement->recorded_at))->toBeTrue();
+
+    // The phone's products carry the figures per place and the shop's places.
+    $this->getJson('/api/v1/sync/products')->assertOk()
+        ->assertJsonPath('data.0.variants.0.on_hand', '15')
+        ->assertJsonPath('data.0.variants.0.levels.0.location_id', $location->id)
+        ->assertJsonPath('data.0.locations.0.id', $location->id);
 });

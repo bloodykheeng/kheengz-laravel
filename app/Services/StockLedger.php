@@ -27,42 +27,54 @@ class StockLedger
 {
     // ── A shop's people ────────────────────────────────────────────────────────
 
-    public function receive(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by): StockMovement
+    // A change recorded on the phone app (docs/phone-app.md) carries `$recorded`: the movement's id made on the phone
+    // (a repeat is the same movement), when it happened (already clamped) and the device.
+
+    /** @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded */
+    public function receive(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by, array $recorded = []): StockMovement
     {
-        return $this->apply($variant, $location, StockMovementReason::Received, Quantity::toMilli($quantity), 0, $note, null, $by);
+        return $this->apply($variant, $location, StockMovementReason::Received, Quantity::toMilli($quantity), 0, $note, null, $by, recorded: $recorded);
     }
 
-    public function returned(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by): StockMovement
+    /** @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded */
+    public function returned(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by, array $recorded = []): StockMovement
     {
-        return $this->apply($variant, $location, StockMovementReason::Returned, Quantity::toMilli($quantity), 0, $note, null, $by);
+        return $this->apply($variant, $location, StockMovementReason::Returned, Quantity::toMilli($quantity), 0, $note, null, $by, recorded: $recorded);
     }
 
-    public function damaged(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by): StockMovement
+    /** @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded */
+    public function damaged(ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by, array $recorded = []): StockMovement
     {
-        return $this->apply($variant, $location, StockMovementReason::Damaged, -Quantity::toMilli($quantity), 0, $note, null, $by);
-    }
-
-    /** What was counted on the shelf becomes the figure; the difference is the movement. */
-    public function count(ProductVariant $variant, Location $location, string $counted, ?string $note, User $by): StockMovement
-    {
-        return $this->apply($variant, $location, StockMovementReason::Counted, null, 0, $note, null, $by, setOnHandTo: Quantity::toMilli($counted));
+        return $this->apply($variant, $location, StockMovementReason::Damaged, -Quantity::toMilli($quantity), 0, $note, null, $by, recorded: $recorded);
     }
 
     /**
-     * From one location to another: two movements, each naming the other side.
+     * What was counted on the shelf becomes the figure; the difference is the movement.
      *
+     * @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded
+     */
+    public function count(ProductVariant $variant, Location $location, string $counted, ?string $note, User $by, array $recorded = []): StockMovement
+    {
+        return $this->apply($variant, $location, StockMovementReason::Counted, null, 0, $note, null, $by, setOnHandTo: Quantity::toMilli($counted), recorded: $recorded);
+    }
+
+    /**
+     * From one location to another: two movements, each naming the other side; the phone's id is the one going out.
+     *
+     * @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded
      * @return array{0: StockMovement, 1: StockMovement}
      */
-    public function move(ProductVariant $variant, Location $from, Location $to, string $quantity, ?string $note, User $by): array
+    public function move(ProductVariant $variant, Location $from, Location $to, string $quantity, ?string $note, User $by, array $recorded = []): array
     {
         if ($from->id === $to->id) {
             throw new InvalidArgumentException('A move needs two different locations.');
         }
         $milli = Quantity::toMilli($quantity);
+        $in = array_diff_key($recorded, ['id' => true]);
 
         return DB::transaction(fn () => [
-            $this->apply($variant, $from, StockMovementReason::MovedOut, -$milli, 0, $note, ['location', $to->id], $by),
-            $this->apply($variant, $to, StockMovementReason::MovedIn, $milli, 0, $note, ['location', $from->id], $by),
+            $this->apply($variant, $from, StockMovementReason::MovedOut, -$milli, 0, $note, ['location', $to->id], $by, recorded: $recorded),
+            $this->apply($variant, $to, StockMovementReason::MovedIn, $milli, 0, $note, ['location', $from->id], $by, recorded: $in),
         ]);
     }
 
@@ -114,6 +126,7 @@ class StockLedger
     /**
      * @param  int|null  $onHandChange  thousandths; null with `$setOnHandTo` for a count
      * @param  array{0: string, 1: string}|null  $source  [type, id]
+     * @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded
      */
     private function apply(
         ProductVariant $variant,
@@ -125,10 +138,11 @@ class StockLedger
         ?array $source,
         ?User $by,
         ?int $setOnHandTo = null,
+        array $recorded = [],
     ): StockMovement {
         $before = $variant->track_stock ? $this->availableMilli($variant) : null;
 
-        $movement = DB::transaction(function () use ($variant, $location, $reason, $onHandChange, $reservedChange, $note, $source, $by, $setOnHandTo) {
+        $movement = DB::transaction(function () use ($variant, $location, $reason, $onHandChange, $reservedChange, $note, $source, $by, $setOnHandTo, $recorded) {
             // Made once (the unique key settles two first movements at the same moment), then locked.
             StockLevel::query()->insertOrIgnore([
                 'id' => (string) str()->ulid(),
@@ -153,7 +167,10 @@ class StockLedger
             // storefront refresh or audit entry for it.
             Product::query()->whereKey($variant->product_id)->toBase()->update(['updated_at' => now()]);
 
-            return StockMovement::query()->create([
+            return StockMovement::query()->forceCreate([
+                ...(isset($recorded['id']) ? ['id' => $recorded['id']] : []),
+                'recorded_at' => $recorded['recorded_at'] ?? null,
+                'device' => $recorded['device'] ?? null,
                 'product_variant_id' => $variant->id,
                 'location_id' => $location->id,
                 'reason' => $reason,

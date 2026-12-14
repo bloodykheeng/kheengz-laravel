@@ -18,8 +18,10 @@ use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Quantity;
 use App\Traits\LoggableTrait;
+use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -53,6 +55,13 @@ class StockController extends Controller
      */
     public function store(Request $request, Product $product): JsonResponse
     {
+        // The same change sent again (the phone never heard the answer): answered with what is saved, never twice.
+        $phoneId = $request->filled('id') ? strtolower((string) $request->input('id')) : null;
+        if ($phoneId !== null && ($saved = StockMovement::query()->with('variant')->find($phoneId))) {
+            abort_if($saved->variant->product_id !== $product->id, 409, 'That change belongs to another product.');
+
+            return response()->json(['message' => 'Already saved.', 'data' => $this->card($product)]);
+        }
         $manual = [...array_map(fn (StockMovementReason $r) => $r->value, StockMovementReason::manual()), 'Moved'];
         $validated = $request->validate([
             'variant_id' => ['required', 'string', Rule::exists('product_variants', 'id')->where('product_id', $product->id)],
@@ -61,6 +70,9 @@ class StockController extends Controller
             'quantity' => ['required', 'numeric', $request->input('reason') === 'Counted' ? 'min:0' : 'gt:0', 'max:1000000'],
             'to_location_id' => ['required_if:reason,Moved', 'nullable', 'string', 'different:location_id', Rule::exists('locations', 'id')->where('shop_id', $product->shop_id)],
             'note' => ['nullable', 'string', 'max:255'],
+            // A change recorded on the phone app, maybe offline (docs/phone-app.md): its id made on the phone, and when.
+            'id' => ['nullable', 'string', 'ulid'],
+            'recorded_at' => ['nullable', 'date'],
         ], [
             'quantity.gt' => 'Enter how many.',
             'to_location_id.required_if' => 'Choose where it is moving to.',
@@ -79,13 +91,22 @@ class StockController extends Controller
         $quantity = Quantity::tidy($validated['quantity']);
         $note = $validated['note'] ?? null;
         $by = $request->user();
+        // When it happened on the phone: never later than now (a clock running ahead is clamped, never refused).
+        $recorded = $phoneId === null ? [] : [
+            'id' => $phoneId,
+            'recorded_at' => isset($validated['recorded_at']) ? CarbonImmutable::parse($validated['recorded_at'])->utc()->min(CarbonImmutable::now()) : CarbonImmutable::now(),
+            'device' => $by->currentAccessToken()?->getAttribute('name'),
+        ];
 
         try {
             $movements = $validated['reason'] === 'Moved'
-                ? $this->ledger->move($variant, $location, Location::query()->findOrFail($validated['to_location_id']), $quantity, $note, $by)
-                : [$this->recordByHand(StockMovementReason::from($validated['reason']), $variant, $location, $quantity, $note, $by)];
+                ? $this->ledger->move($variant, $location, Location::query()->findOrFail($validated['to_location_id']), $quantity, $note, $by, $recorded)
+                : [$this->recordByHand(StockMovementReason::from($validated['reason']), $variant, $location, $quantity, $note, $by, $recorded)];
         } catch (InsufficientStock $e) {
             throw ValidationException::withMessages(['quantity' => [$e->getMessage()]]);
+        } catch (UniqueConstraintViolationException $e) {
+            // Two copies of one change raced: the loser is answered as saved.
+            return response()->json(['message' => 'Already saved.', 'data' => $this->card($product)]);
         }
 
         $name = trim($product->name.' '.$variant->label());
@@ -102,13 +123,14 @@ class StockController extends Controller
     }
 
     /** One of the changes a person records (StockMovementReason::manual); orders' changes are not theirs. */
-    private function recordByHand(StockMovementReason $reason, ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by): StockMovement
+    /** @param  array{id?: string, recorded_at?: \DateTimeInterface, device?: string|null}  $recorded */
+    private function recordByHand(StockMovementReason $reason, ProductVariant $variant, Location $location, string $quantity, ?string $note, User $by, array $recorded = []): StockMovement
     {
         return match ($reason) {
-            StockMovementReason::Received => $this->ledger->receive($variant, $location, $quantity, $note, $by),
-            StockMovementReason::Returned => $this->ledger->returned($variant, $location, $quantity, $note, $by),
-            StockMovementReason::Damaged => $this->ledger->damaged($variant, $location, $quantity, $note, $by),
-            StockMovementReason::Counted => $this->ledger->count($variant, $location, $quantity, $note, $by),
+            StockMovementReason::Received => $this->ledger->receive($variant, $location, $quantity, $note, $by, $recorded),
+            StockMovementReason::Returned => $this->ledger->returned($variant, $location, $quantity, $note, $by, $recorded),
+            StockMovementReason::Damaged => $this->ledger->damaged($variant, $location, $quantity, $note, $by, $recorded),
+            StockMovementReason::Counted => $this->ledger->count($variant, $location, $quantity, $note, $by, $recorded),
             StockMovementReason::MovedOut, StockMovementReason::MovedIn, StockMovementReason::Held, StockMovementReason::Released, StockMovementReason::SoldOnline => throw new InvalidArgumentException("{$reason->value} is not recorded by hand."),
         };
     }

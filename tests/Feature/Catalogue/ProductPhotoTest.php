@@ -14,6 +14,7 @@ use App\Support\ImageFromLink;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -85,4 +86,15 @@ it('copies a photo from a public link, and refuses private addresses', function 
     $this->postJson("/api/v1/products/{$product->id}/photos", ['url' => 'https://intranet.local/x.jpg'])->assertUnprocessable()
         ->assertJsonPath('errors.url.0', 'That link does not point to a public website.');
     $this->postJson("/api/v1/products/{$product->id}/photos", ['url' => 'http://169.254.169.254/latest/meta-data'])->assertUnprocessable();
+});
+
+it('stores a photo sent from the phone once, however often it is sent', function () {
+    [$product] = productOfMyShop();
+    $id = strtolower((string) Str::ulid());
+    $send = fn () => test()->post("/api/v1/products/{$product->id}/photos", ['photos' => [UploadedFile::fake()->image('shelf.jpg', 800, 600)], 'id' => $id], ['Accept' => 'application/json']);
+
+    $send()->assertCreated()->assertJsonPath('data.0.id', $id);
+    // The network dropped before the answer: the same photo again is the same photo.
+    $send()->assertOk()->assertJsonPath('message', 'Already saved.');
+    expect(ProductPhoto::query()->where('product_id', $product->id)->count())->toBe(1);
 });
