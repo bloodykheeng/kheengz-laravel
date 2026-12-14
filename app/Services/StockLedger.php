@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\StockMovementReason;
 use App\Exceptions\InsufficientStock;
 use App\Models\Location;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
@@ -148,6 +149,9 @@ class StockLedger
             $this->guard($reason, $newOnHand, $newReserved, $onHand - $reserved, $reserved);
 
             $level->update(['on_hand' => Quantity::fromMilli($newOnHand), 'reserved' => Quantity::fromMilli($newReserved)]);
+            // The product changed for the phone app's download (its free stock, docs/phone-app.md): a mass update, so no
+            // storefront refresh or audit entry for it.
+            Product::query()->whereKey($variant->product_id)->toBase()->update(['updated_at' => now()]);
 
             return StockMovement::query()->create([
                 'product_variant_id' => $variant->id,

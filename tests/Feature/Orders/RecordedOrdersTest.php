@@ -122,3 +122,16 @@ it('lets the phone download the shop\'s products to sell from, with prices and f
     $this->getJson('/api/v1/sync/changes')->assertJsonPath('kinds', []);
     $this->getJson('/api/v1/sync/products')->assertForbidden();
 });
+
+it('sends a product to the phone again when its stock changes, so its free count stays true', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    $this->travel(2)->seconds();
+    $since = now()->toIso8601ZuluString();
+    $this->travel(2)->seconds();
+    $this->getJson('/api/v1/sync/changes?since='.urlencode($since))->assertJsonPath('changed', []);
+
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", ['id' => (string) Str::ulid(), 'channel' => 'Walk-in', 'payment_method' => 'Cash', 'lines' => [['variant_id' => $variant->id, 'quantity' => '4']]])->assertCreated();
+
+    $this->getJson('/api/v1/sync/changes?since='.urlencode($since))->assertJsonPath('changed', ['shop_orders', 'products']);
+    $this->getJson('/api/v1/sync/products?since='.urlencode($since))->assertJsonPath('data.0.variants.0.free', '6');
+});
