@@ -28,6 +28,8 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- No web app to tell in tests: RefreshStorefront skips the call (a developer's .env must not leak in). -->
+        <env name="STOREFRONT_REVALIDATE_URL" value=""/>
         <env name="PAYMENT_DRIVER" value="sandbox"/>
         <env name="SANDBOX_AUTO_APPROVE_AFTER" value="0"/>
         <env name="MARZPAY_WEBHOOK_SECRET" value="test-signing-secret"/>
