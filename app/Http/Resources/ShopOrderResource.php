@@ -58,6 +58,9 @@ class ShopOrderResource extends JsonResource
                 'phone' => $order->buyer_phone,
                 'email' => $order->buyer_email,
             ],
+            // How it came (D49), and for a sale the shop recorded, when it happened (the phone's time).
+            'channel' => $order->channel->value,
+            'recorded_at' => $order->recorded_at,
             'delivery' => $this->fulfilment === Fulfilment::Delivery ? [
                 'area' => $order->delivery_area_name,
                 'street' => $order->street,

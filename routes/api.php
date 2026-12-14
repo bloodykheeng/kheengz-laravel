@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\PlatformSettingsController;
 use App\Http\Controllers\Api\V1\ProductAttributeController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductPhotoController;
+use App\Http\Controllers\Api\V1\RecordedOrderController;
 use App\Http\Controllers\Api\V1\RiderController;
 use App\Http\Controllers\Api\V1\RolesAndPermissionsController;
 use App\Http\Controllers\Api\V1\ShopController;
@@ -310,6 +311,8 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::get('dashboard/overview', [DashboardController::class, 'overview'])->name('dashboard.overview');
         Route::get('shop-orders/{shopOrder}', [ShopOrderController::class, 'show'])->middleware('can:view,shopOrder')->name('shop-orders.show');
         Route::post('shop-orders/{shopOrder}/status', [ShopOrderController::class, 'status'])->middleware('can:view,shopOrder')->name('shop-orders.status');
+        // A sale the shop records itself on the phone app: a walk-in, a phone call, WhatsApp (D49).
+        Route::post('shops/{shop}/recorded-orders', [RecordedOrderController::class, 'store'])->middleware('can:fulfil,shop')->name('recorded-orders.store');
 
         // ── The phone app's download for offline work (D45; docs/phone-app.md) ───────
         // Each kind is the person's own reach, checked by SyncController through App\Support\SyncKinds.

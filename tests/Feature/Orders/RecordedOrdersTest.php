@@ -1,0 +1,102 @@
+<?php
+
+/**
+ * Sales a shop records itself on the phone app (D49): walk-ins handed over and paid at once, orders by phone call or
+ * WhatsApp; the phone's id makes a repeat the same sale; commission only where D49 says.
+ */
+
+use App\Enums\LedgerKind;
+use App\Jobs\SendSmsJob;
+use App\Models\Order;
+use App\Models\ShopLedgerEntry;
+use App\Models\ShopOrder;
+use App\Models\StockLevel;
+use App\Models\User;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    Queue::fake([SendSmsJob::class]);
+});
+
+function recordingShop(): array
+{
+    ['shop' => $shop, 'owner' => $owner, 'location' => $location, 'fx' => $fx] = openShop();
+    $variant = stockedProduct($shop, $location, $fx, onHand: '10', price: 5000);
+    test()->actingAs($owner, 'sanctum');
+
+    return ['shop' => $shop, 'owner' => $owner, 'variant' => $variant];
+}
+
+function levelOf(string $variantId): array
+{
+    $level = StockLevel::query()->where('product_variant_id', $variantId)->sole();
+
+    return [$level->on_hand, $level->reserved];
+}
+
+it('records a walk-in as handed over and paid, sells the stock, and takes no commission', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    $id = strtolower((string) Str::ulid());
+    $sale = ['id' => $id, 'channel' => 'Walk-in', 'payment_method' => 'Cash', 'recorded_at' => now()->subMinutes(40)->toIso8601ZuluString(),
+        'lines' => [['variant_id' => $variant->id, 'quantity' => '2', 'unit_price' => 4500]]];
+
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale)
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'Collected')
+        ->assertJsonPath('data.channel', 'Walk-in')
+        ->assertJsonPath('data.buyer.name', 'Walk-in buyer')
+        ->assertJsonPath('data.total', 9000);
+    expect(levelOf($variant->id))->toBe(['8.000', '0.000']);
+
+    // Sent again (the phone never heard the answer): the same sale, not a second one.
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", [...$sale, 'id' => strtoupper($id)])->assertOk()->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Already saved'));
+    expect(Order::query()->count())->toBe(1)->and(levelOf($variant->id))->toBe(['8.000', '0.000']);
+
+    $order = Order::query()->sole();
+    expect($order->recorded_at->lessThan(now()->subMinutes(30)))->toBeTrue()
+        ->and(ShopLedgerEntry::query()->whereIn('kind', [LedgerKind::CommissionOwed, LedgerKind::ServiceFee])->count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('records a phone order as confirmed, tells the buyer, and owes the commission when delivered', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", ['id' => (string) Str::ulid(), 'channel' => 'Phone call', 'payment_method' => 'Pay on delivery', 'fulfilment' => 'Delivery',
+        'lines' => [['variant_id' => $variant->id, 'quantity' => '3']]])
+        ->assertUnprocessable()->assertJsonValidationErrors(['name', 'phone']);
+
+    $made = $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", ['id' => (string) Str::ulid(), 'channel' => 'Phone call', 'payment_method' => 'Pay on delivery', 'fulfilment' => 'Delivery',
+        'name' => 'Aisha', 'phone' => '0772 123456', 'delivery_fee' => 3000, 'street' => 'Ntinda Road',
+        'lines' => [['variant_id' => $variant->id, 'quantity' => '3']]])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'Confirmed')
+        ->assertJsonPath('data.total', 18000)
+        ->assertJsonPath('data.buyer.phone', '256772123456');
+    expect(levelOf($variant->id))->toBe(['10.000', '3.000']);
+    Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => $job->phone === '256772123456' && str_contains($job->message, 'recorded your order'));
+
+    $part = ShopOrder::query()->sole();
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Out for delivery', 'rider_name' => 'Musa', 'rider_phone' => '0700 111222'])->assertOk();
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Delivered'])->assertOk();
+    expect(ShopLedgerEntry::query()->where('kind', LedgerKind::CommissionOwed)->count())->toBe(1)
+        ->and(ShopLedgerEntry::query()->where('kind', LedgerKind::ServiceFee)->count())->toBe(0);
+    expect($made->json('data.channel'))->toBe('Phone call');
+});
+
+it('refuses a sale short of stock with how many Kheengz has, another shop\'s product, and strangers', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    $sale = fn (array $over = []) => ['id' => (string) Str::ulid(), 'channel' => 'Walk-in', 'payment_method' => 'Cash', 'lines' => [['variant_id' => $variant->id, 'quantity' => '12']], ...$over];
+
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale())
+        ->assertUnprocessable()->assertJsonPath('errors.lines.0', fn (string $m) => str_contains($m, 'only 10.000') || str_contains($m, 'only 10'));
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale(['lines' => [['variant_id' => strtolower((string) Str::ulid()), 'quantity' => '1']]]))
+        ->assertUnprocessable()->assertJsonValidationErrors('lines.0.variant_id');
+    // A walk-in is paid there and then: never "pay on delivery".
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale(['payment_method' => 'Pay on delivery', 'lines' => [['variant_id' => $variant->id, 'quantity' => '1']]]))
+        ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
+
+    $this->actingAs(User::factory()->create(), 'sanctum');
+    $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale(['lines' => [['variant_id' => $variant->id, 'quantity' => '1']]]))->assertForbidden();
+    expect(Order::query()->count())->toBe(0);
+});

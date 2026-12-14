@@ -61,6 +61,37 @@ The same endpoint as the website, with two optional fields for a step taken on t
 Tests: `tests/Feature/Orders/OrderFulfilmentTest.php` ("download its shops' orders", "same second across pages",
 "a move made offline once").
 
+## Sales the shop records itself (`POST shops/{shop}/recorded-orders`, D49)
+
+A walk-in, or an order taken by phone call or WhatsApp, recorded on the phone, maybe offline
+(`App\Services\RecordedOrders`). Written as an order like any other (one shop order), with `orders.channel` saying how
+it came and `recorded_by`, `recorded_at` (the phone's time, clamped to now) and `recorded_device`; `created_at` is when
+it reached Kheengz. Who: the shop's people (`can:fulfil,shop`).
+
+- **The id is the phone's** (`id`, kept as `checkout_id`): the same sale sent again answers 200 "Already saved" with
+  the order; another shop's id is a 409.
+- **Walk-in:** paid `Cash` or `Mobile Money to the shop` (never on delivery); handed over at once (status Collected),
+  the stock held and sold in one go; name and phone optional ("Walk-in buyer"); no commission, no service fee.
+- **Phone call / WhatsApp:** name and phone required; `fulfilment` Delivery (with `delivery_fee`, `street`,
+  `directions`) or Collect; paid on delivery, or already in cash or Mobile Money to the shop (`paid_at` set); starts
+  Confirmed with the stock held, then moves on like any order; the buyer gets an SMS with the number and the tracking
+  link. When handed over, the commission is owed (`Commission owed`), never the service fee.
+- **Lines:** `variant_id` (the shop's own), `quantity`, and `unit_price` when the shop sold at its own price (the
+  listed price, with its quantity breaks, otherwise).
+- **Short of stock** on arrival (sold online meanwhile): 422 on `lines`, "Kheengz has only N of something in this
+  sale. Count your stock (Stock), then send the sale again."; D37 (never below zero) stands.
+- The money rule lives in `ShopOrderMoney::moved`: paid into the shop's hands (`PaymentMethod::isCollectedByShop`),
+  the commission is owed when `OrderChannel::chargesCommission`, the service fee only for the marketplace.
+- `PaymentMethod::marketplace()` is all a buyer may choose at checkout; `Cash` and `Mobile Money to the shop` are for
+  recorded sales only.
+
+Tests: `tests/Feature/Orders/RecordedOrdersTest.php`.
+
+## What the phone keeps
+
+Open orders and the last 90 days of the rest (`SyncKinds::KEEP_DAYS`); `sync/shop_orders/ids` lists the same window,
+so the phone forgets older ones, which open from Kheengz when asked.
+
 ## Still to come (plan §4)
 
 - Products, stock, riders, places and the shop's settings as kinds; records made on the phone (orders a shop takes

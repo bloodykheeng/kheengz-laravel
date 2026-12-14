@@ -261,7 +261,7 @@ class BuyerOrderController extends Controller
             'delivery_area_id' => ['nullable', 'string', 'max:26'],
             'shops' => ['sometimes', 'array', 'max:'.Checkout::MAX_LINES],
             'shops.*.fulfilment' => ['nullable', Rule::enum(Fulfilment::class)],
-            'shops.*.payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],
+            'shops.*.payment_method' => ['nullable', Rule::enum(PaymentMethod::class)->only(PaymentMethod::marketplace())],
         ];
     }
 

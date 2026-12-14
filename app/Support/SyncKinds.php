@@ -18,16 +18,22 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class SyncKinds
 {
+    /** How far back the phone keeps orders that are finished (docs/phone-app.md). */
+    public const KEEP_DAYS = 90;
+
     /**
      * @return array<string, array{allowed: Closure(User): bool, query: Closure(User): Builder<covariant \Illuminate\Database\Eloquent\Model>, with: array<int|string, mixed>, resource: class-string<JsonResource>}>
      */
     public static function all(): array
     {
         return [
-            // The shop's orders as its order page shows them: a part awaiting payment is not the shop's yet (D41).
+            // The shop's orders as its order page shows them: a part awaiting payment is not the shop's yet (D41). For
+            // scale, the phone keeps the open ones and the last 90 days of the rest; older ones open from Kheengz.
             'shop_orders' => [
                 'allowed' => fn (User $user) => $user->can('viewAny', ShopOrder::class),
-                'query' => fn (User $user) => ShopOrder::query()->runBy($user)->where('shop_orders.status', '!=', ShopOrderStatus::AwaitingPayment),
+                'query' => fn (User $user) => ShopOrder::query()->runBy($user)
+                    ->where('shop_orders.status', '!=', ShopOrderStatus::AwaitingPayment)
+                    ->where(fn (Builder $q) => $q->whereIn('shop_orders.status', ShopOrderStatus::open())->orWhere('shop_orders.updated_at', '>=', now()->subDays(self::KEEP_DAYS))),
                 'with' => ['order.latestPayment', 'refundedBy', 'shop', 'location', 'items', 'changes.user'],
                 'resource' => ShopOrderResource::class,
             ],

@@ -171,12 +171,11 @@ it('lets the phone download its shops\' orders a page at a time, and nobody else
     $stranger = User::factory()->create();
     Vendor::factory()->approved()->ownedBy($stranger)->create();
 
-    $first = $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders'])->assertJsonPath('counts.shop_orders', 1);
+    $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders'])->assertJsonPath('counts.shop_orders', 1);
     $this->getJson('/api/v1/sync/shop_orders?limit=1')->assertOk()->assertJsonPath('data.0.id', $part->id)->assertJsonPath('data.0.changes.0.to', 'Placed')->assertJsonPath('next', null);
     $this->getJson('/api/v1/sync/shop_orders/ids')->assertOk()->assertJsonPath('ids', [$part->id]);
 
-    // Nothing changed since the probe: the next one says so; a move makes it change.
-    $this->getJson('/api/v1/sync/changes?since='.urlencode($first->json('server_time')))->assertJsonPath('changed', ['shop_orders']);
+    // Nothing changed since a cursor: the probe says so; a move makes it change.
     $this->travel(2)->seconds();
     $since = now()->toIso8601ZuluString();
     $this->travel(2)->seconds();

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderChannel;
 use App\Enums\ShopOrderStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -18,10 +19,14 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $number
  * @property string $checkout_id
- * @property string $buyer_id
+ * @property string|null $buyer_id
  * @property string $buyer_name
- * @property string $buyer_phone
+ * @property string|null $buyer_phone
  * @property string|null $buyer_email
+ * @property OrderChannel $channel
+ * @property string|null $recorded_by
+ * @property Carbon|null $recorded_at
+ * @property string|null $recorded_device
  * @property string|null $delivery_area_id
  * @property string|null $delivery_area_name
  * @property string|null $street
@@ -44,11 +49,12 @@ class Order extends Model
         'delivery_area_id', 'delivery_area_name', 'street', 'directions', 'latitude', 'longitude', 'note',
         'items_total', 'delivery_total', 'total',
         'ip', 'country', 'region', 'city', 'device', 'platform', 'browser', 'source', 'referrer',
+        'channel', 'recorded_by', 'recorded_at', 'recorded_device',
     ];
 
     protected function casts(): array
     {
-        return ['items_total' => 'integer', 'delivery_total' => 'integer', 'total' => 'integer', 'latitude' => 'decimal:7', 'longitude' => 'decimal:7'];
+        return ['items_total' => 'integer', 'delivery_total' => 'integer', 'total' => 'integer', 'latitude' => 'decimal:7', 'longitude' => 'decimal:7', 'channel' => OrderChannel::class, 'recorded_at' => 'datetime'];
     }
 
     /**

@@ -17,9 +17,9 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->string('number', 20)->unique();                // KZ12260042 (SerialCounter, never reused)
             $table->ulid('checkout_id')->unique();                 // the browser's id for one checkout: a double tap places it once
-            $table->ulid('buyer_id');
+            $table->ulid('buyer_id')->nullable();                  // none for a walk-in who gave no phone (D49)
             $table->string('buyer_name', 120);
-            $table->string('buyer_phone', 20);
+            $table->string('buyer_phone', 20)->nullable();
             $table->string('buyer_email')->nullable();
 
             // Where it goes; null when every part is collected from the shop.
@@ -46,12 +46,20 @@ return new class extends Migration
             $table->string('source', 40)->nullable();              // the share link's source: whatsapp, tiktok, qr
             $table->string('referrer', 255)->nullable();
 
+            // How it came (D49): the marketplace, or a sale the shop recorded on the phone app, by whom, when it
+            // happened (the phone's time, clamped) and on which device; created_at is when it reached Kheengz.
+            $table->string('channel', 20)->default('Marketplace')->comment('Marketplace, Walk-in, Phone call, WhatsApp (App\\Enums\\OrderChannel)');
+            $table->ulid('recorded_by')->nullable();
+            $table->timestamp('recorded_at')->nullable();
+            $table->string('recorded_device', 255)->nullable();
+
             $table->timestamps();
 
             $table->index(['buyer_id', 'created_at']);
             $table->index('buyer_phone');
 
             $table->foreign('buyer_id')->references('id')->on('buyers')->onDelete('restrict');
+            $table->foreign('recorded_by')->references('id')->on('users')->onDelete('restrict');
             $table->foreign('delivery_area_id')->references('id')->on('delivery_areas')->onDelete('restrict');
         });
     }

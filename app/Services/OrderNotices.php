@@ -39,6 +39,22 @@ class OrderNotices
     }
 
     /**
+     * An order the shop took by phone call or WhatsApp and recorded on the app (D49): the buyer gets its number, what
+     * to pay and the tracking link. The shop recorded it itself, so it is not told.
+     */
+    public function recorded(Order $order): void
+    {
+        $part = $order->shopOrders->first();
+        if ($part === null) {
+            return;
+        }
+        $toPay = $part->payment_method === PaymentMethod::OnDelivery
+            ? 'UGX '.number_format($part->total).($part->fulfilment === Fulfilment::Delivery ? ' to pay on delivery' : ' to pay when you collect')
+            : 'UGX '.number_format($part->total).', paid';
+        $this->sms($order->buyer_phone, "Kheengz: {$part->shop->name} recorded your order {$order->number}, {$toPay}. Track it: ".$this->trackLink($order));
+    }
+
+    /**
      * The payment for these parts landed: the buyer gets a receipt, and the shops hear of the orders now.
      *
      * @param  Collection<int, ShopOrder>  $parts

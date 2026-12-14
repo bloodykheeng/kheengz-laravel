@@ -43,9 +43,17 @@ class ShopOrderMoney
         $links = ['shop_order_id' => $shopOrder->id];
         $ref = $shopOrder->reference();
 
-        if ($to->isCompleted() && $shopOrder->payment_method === PaymentMethod::OnDelivery) {
-            $this->ledger->post($shopOrder->shop_id, LedgerKind::CommissionOwed, -$this->fees->commission($shopOrder), $links, "{$ref}, paid on delivery");
-            $this->ledger->post($shopOrder->shop_id, LedgerKind::ServiceFee, -$this->fees->serviceFee(), $links, $ref);
+        // Paid into the shop's hands (on delivery, or cash or Mobile Money for a sale it recorded, D49): Kheengz's
+        // share is owed when handed over. Walk-ins pay none (D27); the service fee only when Kheengz brought the buyer.
+        if ($to->isCompleted() && $shopOrder->payment_method->isCollectedByShop()) {
+            $channel = $shopOrder->loadMissing('order')->order->channel;
+            $how = $shopOrder->payment_method === PaymentMethod::OnDelivery ? 'paid on delivery' : 'paid to the shop';
+            if ($channel->chargesCommission()) {
+                $this->ledger->post($shopOrder->shop_id, LedgerKind::CommissionOwed, -$this->fees->commission($shopOrder), $links, "{$ref}, {$how}");
+            }
+            if ($channel->chargesServiceFee()) {
+                $this->ledger->post($shopOrder->shop_id, LedgerKind::ServiceFee, -$this->fees->serviceFee(), $links, $ref);
+            }
 
             return;
         }
