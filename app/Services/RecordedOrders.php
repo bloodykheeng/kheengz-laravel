@@ -130,7 +130,7 @@ final class RecordedOrders
                 return $order;
             });
         } catch (InsufficientStock $e) {
-            throw ValidationException::withMessages(['lines' => ["Kheengz has only {$e->available} of something in this sale. Count your stock (Stock), then send the sale again."]]);
+            throw ValidationException::withMessages(['lines' => ["Kheengz has only {$e->available} of something in this sale. Add or count the stock, then send the sale again."]]);
         }
 
         if (! $walkIn) {
