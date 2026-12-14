@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The part of an order one shop fulfils (D7, D34, D40). Moved on only by App\Services\OrderFulfilment, which keeps
@@ -100,6 +101,35 @@ class ShopOrder extends Model
     public function scopeRunBy(Builder $query, User $user): Builder
     {
         return $query->whereIn('shop_id', Shop::query()->runBy($user)->select('id'));
+    }
+
+    /** The moves a dashboard counts and its cards' links open (docs/dashboard.md). */
+    public const MOVES = ['placed', 'handed_over', 'stopped'];
+
+    /** Handed over to the buyer: the sale is done. */
+    public const HANDED_OVER = [ShopOrderStatus::Delivered, ShopOrderStatus::Collected];
+
+    /** Stopped: cancelled before, or came back after, it went out. */
+    public const STOPPED = [ShopOrderStatus::Cancelled, ShopOrderStatus::Returned];
+
+    /**
+     * Shop orders that made a move between two moments: `placed` (the shop was told), `handed_over` (delivered or
+     * collected) or `stopped` (cancelled or returned), the last two by the step's own time in the history. The one
+     * definition the dashboard's figures and the orders list share, so a card's arrow opens exactly what it counted.
+     *
+     * @param  Builder<ShopOrder>  $query
+     * @return Builder<ShopOrder>
+     */
+    public function scopeMovedWithin(Builder $query, string $move, \DateTimeInterface $from, \DateTimeInterface $to): Builder
+    {
+        if ($move === 'placed') {
+            return $query->whereBetween('shop_orders.placed_at', [$from, $to]);
+        }
+        $statuses = $move === 'handed_over' ? self::HANDED_OVER : self::STOPPED;
+
+        return $query->whereIn('shop_orders.id', DB::table('shop_order_status_changes')->select('shop_order_id')
+            ->whereIn('to_status', array_map(fn (ShopOrderStatus $s) => $s->value, $statuses))
+            ->whereBetween('created_at', [$from, $to]));
     }
 
     /**

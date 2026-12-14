@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BuyerOrderController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CategoryRequestController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeliveryAreaController;
 use App\Http\Controllers\Api\V1\DeliveryAreaRequestController;
 use App\Http\Controllers\Api\V1\EmailTestController;
@@ -303,6 +304,9 @@ Route::prefix('v1')->name('api.')->group(function () {
         // A shop's people move their own shops' orders on; Kheengz sees all (`view orders`) and may cancel
         // one (`manage orders`): the controller decides which the caller is.
         Route::get('shop-orders', [ShopOrderController::class, 'index'])->middleware('can:viewAny,App\Models\ShopOrder')->name('shop-orders.index');
+        // The dashboard's home figures (docs/dashboard.md): Kheengz every shop, a vendor's people theirs
+        // (App\Support\ReportScope decides, and refuses anyone else).
+        Route::get('dashboard/overview', [DashboardController::class, 'overview'])->name('dashboard.overview');
         Route::get('shop-orders/{shopOrder}', [ShopOrderController::class, 'show'])->middleware('can:view,shopOrder')->name('shop-orders.show');
         Route::post('shop-orders/{shopOrder}/status', [ShopOrderController::class, 'status'])->middleware('can:view,shopOrder')->name('shop-orders.status');
 

@@ -139,7 +139,7 @@ All queued (`SendSmsJob`, notifications), after the commit.
 
 | Endpoint | Who |
 | --- | --- |
-| `GET shop-orders` (filters `shop_id`, `status`, `open`, `fulfilment`, `search`, `created_from`, `created_to`; `waiting` = Placed count) | Kheengz (`view orders`) all; a vendor's people their shops' |
+| `GET shop-orders` (filters `shop_id`, `status`, `open`, `fulfilment`, `search`, `created_from`, `created_to`, and a dashboard card's window `moved` = `placed` / `handed_over` / `stopped` with `from` and `to`: [dashboard.md](dashboard.md); `waiting` = Placed count) | Kheengz (`view orders`) all; a vendor's people their shops' |
 | `GET shop-orders/{id}`, `POST shop-orders/{id}/status {status, reason, rider_id \| rider_name + rider_phone}` | As above; moving is the shop's |
 | `GET/POST vendors/{vendor}/riders`, `PUT/DELETE riders/{id}` | The vendor's people. A rider who carried an order is switched off, not deleted |
 | `GET/PUT shops/{shop}/delivery {allows_pickup}` | The summary (places, how many delivered, the limit) and collection on or off. Off needs a place delivered to |

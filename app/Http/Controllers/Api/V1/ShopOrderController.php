@@ -12,6 +12,7 @@ use App\Services\OrderFulfilment;
 use App\Support\BusinessDate;
 use App\Support\PerPage;
 use App\Support\Phone;
+use App\Support\ReportScope;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,6 +40,17 @@ class ShopOrderController extends Controller
         // A part awaiting payment is not the shop's yet (D41): only Kheengz sees it.
         $scope = ShopOrder::query()->when(! $user->can('view orders'), fn (Builder $q) => $q->runBy($user)->where('status', '!=', ShopOrderStatus::AwaitingPayment));
 
+        // A dashboard card's window (docs/dashboard.md): what moved (placed, handed over, stopped) between two business
+        // days or a picker's two instants, the very rows the card counted.
+        $window = $request->validate([
+            'filter.moved' => ['nullable', Rule::in(ShopOrder::MOVES)],
+            'filter.from' => ['required_with:filter.moved', 'nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z?)?$/'],
+            'filter.to' => ['required_with:filter.moved', 'nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z?)?$/'],
+        ], [
+            'filter.from.required_with' => 'Say from which day.',
+            'filter.to.required_with' => 'Say to which day.',
+        ])['filter'] ?? [];
+
         $orders = QueryBuilder::for((clone $scope))
             ->allowedFilters(
                 AllowedFilter::exact('shop_id'),
@@ -49,6 +61,11 @@ class ShopOrderController extends Controller
                 AllowedFilter::scope('search'),
                 AllowedFilter::callback('created_from', fn (Builder $q, $value) => $q->where('created_at', '>=', BusinessDate::rangeStartUtc((string) $value))),
                 AllowedFilter::callback('created_to', fn (Builder $q, $value) => $q->where('created_at', '<=', BusinessDate::rangeEndUtc((string) $value))),
+                AllowedFilter::callback('moved', fn (Builder $q, $value) => $q->whereIn('shop_orders.id', ShopOrder::query()
+                    ->movedWithin((string) $value, ...ReportScope::rangeOf((string) ($window['from'] ?? ''), (string) ($window['to'] ?? '')))->select('shop_orders.id'))),
+                // Read with `moved`, above; allowed here so the query accepts them.
+                AllowedFilter::callback('from', fn (Builder $q) => $q),
+                AllowedFilter::callback('to', fn (Builder $q) => $q),
             )
             ->allowedSorts('created_at', 'total', 'status')
             ->defaultSort('-created_at')
