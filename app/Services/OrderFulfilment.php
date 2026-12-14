@@ -7,6 +7,7 @@ use App\Enums\OrderActor;
 use App\Enums\ShopOrderStatus;
 use App\Models\Rider;
 use App\Models\ShopOrder;
+use App\Models\ShopOrderStatusChange;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -115,7 +116,7 @@ class OrderFulfilment
         if ($from === $to) {
             return "It is already {$to->value}.";
         }
-        $last = $order->changes()->reorder()->orderByDesc('moved_at')->orderByDesc('id')->first();
+        $last = ShopOrderStatusChange::query()->where('shop_order_id', $order->id)->orderByDesc('moved_at')->orderByDesc('id')->first();
         if ($last !== null && $last->to_status === $from && $last->actor !== OrderActor::Shop) {
             $who = match ($last->actor) {
                 OrderActor::Buyer => 'The buyer',
