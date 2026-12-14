@@ -7,6 +7,7 @@ use App\Enums\Gateway;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentPurpose;
 use App\Enums\PaymentStatus;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -123,12 +124,16 @@ class Payment extends Model implements HasSnapshotSchema
         // A phone typed the local way (0772...) matches the stored 256772...
         $digits = ltrim((string) preg_replace('/\D/', '', $term), '0');
 
-        return $query->where(fn (Builder $q) => $q
-            ->where('reference', 'like', "%{$term}%")
-            ->orWhere('provider_reference', 'like', "%{$term}%")
-            ->when($digits !== '', fn (Builder $p) => $p->orWhere('phone', 'like', "%{$digits}%"))
-            ->orWhereHas('order', fn (Builder $o) => $o->where('number', 'like', '%'.mb_strtoupper($term).'%'))
-            ->orWhereHas('shop', fn (Builder $s) => $s->where('name', 'like', "%{$term}%")));
+        // Typed text is text, never a pattern: "%" finds a "%", not everything (App\Support\Like).
+        return $query->where(function (Builder $q) use ($term, $digits) {
+            Like::contains($q, 'payments.reference', $term);
+            Like::contains($q, 'payments.provider_reference', $term, 'or');
+            if ($digits !== '') {
+                Like::contains($q, 'payments.phone', $digits, 'or');
+            }
+            $q->orWhereHas('order', fn (Builder $o) => Like::contains($o, 'orders.number', mb_strtoupper($term)))
+                ->orWhereHas('shop', fn (Builder $s) => Like::contains($s, 'shops.name', $term));
+        });
     }
 
     /** @return BelongsTo<Order, $this> */

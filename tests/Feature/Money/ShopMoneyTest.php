@@ -65,6 +65,10 @@ it('owes the commission on a delivery paid on delivery, and gives it back if it 
         ->assertJsonPath('data.limits.amount', 50000)
         ->assertJsonPath('data.terms.commission_bps', 300);
     $this->getJson("/api/v1/shops/{$shop->id}/ledger")->assertJsonPath('data.0.kind', 'Commission owed')->assertJsonPath('data.0.amount', -450);
+    // A line by its order's number; "%" is text.
+    $number = $shop->ledgerEntries()->with('shopOrder.order')->firstOrFail()->shopOrder?->order->number;
+    $this->getJson("/api/v1/shops/{$shop->id}/ledger?filter[search]=".strtolower((string) $number))->assertJsonPath('meta.total', 1);
+    $this->getJson("/api/v1/shops/{$shop->id}/ledger?filter[search]=%25")->assertJsonPath('meta.total', 0);
 });
 
 it('warns a shop near its amount limit, hides it past the limit, and shows it again once it pays', function () {
@@ -158,6 +162,12 @@ it('tries a refused payout three times, then posts it back and tells the vendor 
     $this->postJson("/api/v1/payouts/{$payout->id}/retry")->assertCreated()->assertJsonPath('data.status', 'Sent')->assertJsonPath('data.amount', 19000);
     $this->postJson("/api/v1/payouts/{$payout->id}/retry")->assertJsonValidationErrors('payout');
     expect(Payout::query()->where('status', PayoutStatus::Sent)->sole()->provider_reference)->toBe('mz-out-1');
+
+    // Both payouts found by the shop, here and on the shop's own Money page; "%" is text.
+    $this->getJson('/api/v1/payouts?filter[search]='.urlencode($shop->name))->assertJsonPath('meta.total', 2);
+    $this->getJson("/api/v1/payouts?filter[search]={$payout->reference}")->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/v1/payouts?filter[search]=%25')->assertJsonPath('meta.total', 0);
+    $this->getJson("/api/v1/shops/{$shop->id}/payouts?filter[search]={$payout->reference}")->assertJsonPath('meta.total', 1);
 });
 
 it('takes only signed MarzPay results, once, with MarzPay\'s own fee', function () {

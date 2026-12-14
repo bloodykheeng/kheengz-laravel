@@ -7,7 +7,9 @@ use App\Enums\Gateway;
 use App\Enums\MobileNetwork;
 use App\Enums\PayoutMethod;
 use App\Enums\PayoutStatus;
+use App\Support\Like;
 use App\Support\Phone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -102,6 +104,21 @@ class Payout extends Model implements HasSnapshotSchema
         return $this->method === PayoutMethod::MobileMoney
             ? ($this->network === null ? '' : $this->network->value.' ').'Mobile Money · '.Phone::local($this->account_number)
             : $this->bank_name.' · '.$this->account_number;
+    }
+
+    /**
+     * A payout by its reference, the account it went to, or the shop; typed text, never a pattern (App\Support\Like).
+     *
+     * @param  Builder<Payout>  $query
+     * @return Builder<Payout>
+     */
+    public function scopeSearch(Builder $query, string $term): Builder
+    {
+        return $query->where(function (Builder $q) use ($term) {
+            Like::contains($q, 'payouts.reference', $term);
+            Like::contains($q, 'payouts.account_number', $term, 'or');
+            $q->orWhereHas('shop', fn (Builder $s) => Like::contains($s, 'shops.name', $term));
+        });
     }
 
     /** @return BelongsTo<Shop, $this> */

@@ -21,6 +21,7 @@ use App\Services\Payouts;
 use App\Services\ShopDebt;
 use App\Services\ShopLedger;
 use App\Support\BusinessDate;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Phone;
 use App\Traits\LoggableTrait;
@@ -104,6 +105,14 @@ class ShopMoneyController extends Controller
     {
         $entries = QueryBuilder::for($shop->ledgerEntries()->getQuery())
             ->allowedFilters(
+                // A line by its note ("Paid by MTN prompt", an adjustment's reason) or its order's number.
+                AllowedFilter::callback('search', function (Builder $q, $value) {
+                    $term = (string) $value;
+                    $q->where(function (Builder $w) use ($term) {
+                        Like::contains($w, 'shop_ledger_entries.note', $term);
+                        $w->orWhereHas('shopOrder.order', fn (Builder $o) => Like::contains($o, 'orders.number', mb_strtoupper($term)));
+                    });
+                }),
                 AllowedFilter::callback('kind', fn (Builder $q, $value) => $q->whereIn('kind', (array) $value)),
                 AllowedFilter::callback('start_date', fn (Builder $q, $value) => $q->where('created_at', '>=', BusinessDate::rangeStartUtc((string) $value))),
                 AllowedFilter::callback('end_date', fn (Builder $q, $value) => $q->where('created_at', '<=', BusinessDate::rangeEndUtc((string) $value))),
@@ -120,7 +129,7 @@ class ShopMoneyController extends Controller
     public function payouts(Request $request, Shop $shop): AnonymousResourceCollection
     {
         $payouts = QueryBuilder::for($shop->payouts()->getQuery())
-            ->allowedFilters(AllowedFilter::exact('status'))
+            ->allowedFilters(AllowedFilter::exact('status'), AllowedFilter::scope('search'))
             ->defaultSort('-created_at')
             ->orderBy('id', 'desc')
             ->paginate(PerPage::from($request))

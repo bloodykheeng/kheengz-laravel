@@ -139,10 +139,14 @@ with the shop: they were really spent. The buyer cannot cancel a paid part on th
 | --- | --- |
 | `POST public/orders/{number}/pay {gateway, pay_phone}` | The buyer (token): pay what is still awaiting payment. The order offers only the wallets switched on (`pay_gateways`) |
 | `POST public/orders/{number}/payments/{id}/sandbox {outcome}` | The buyer, sandbox only |
-| `GET shops/{shop}/money`, `/ledger` (filters `kind`, `start_date`, `end_date`), `/payouts` | The vendor's Owners, Kheengz (`view payments`). Never a vendor's Staff (D26) |
+| `GET shops/{shop}/money`, `/ledger` (filters `search` on the note or the order's number, `kind`, `start_date`, `end_date`), `/payouts` (`search` on the reference or account, `status`) | The vendor's Owners, Kheengz (`view payments`). Never a vendor's Staff (D26) |
 | `PUT shops/{shop}/payment-methods {accepts_mobile_money, accepts_card}`, `POST shops/{shop}/pay-debt` | The vendor's Owners |
-| `GET money/overview`, `money/shops` (`search`, `owing`; paged like every list, `ShopBalanceResource`), `payments` (filters `status`, `gateway`, `purpose`, `method`, `refund_due`, `search`, dates), `payouts`, `refunds` (`pending`) | `view payments` (Admin, Staff) |
+| `GET money/overview`, `money/shops` (`search`, `owing`; paged like every list, `ShopBalanceResource`), `payments` (filters `status`, `gateway`, `purpose`, `method`, `refund_due`, `search`, dates), `payouts` (`search` on the reference, account or shop), `refunds` (`pending`, `search` on the order's number, buyer's name or phone, the refund's reference, the shop) | `view payments` (Admin, Staff) |
 | `POST payments/{id}/refund`, `payouts/{id}/retry`, `shop-orders/{id}/refund`, `shops/{shop}/ledger/adjustments`, `shops/{shop}/payouts` | `manage payments` (Admin) |
+
+Every `search` is a model scope built with `App\Support\Like` (`Payment`, `Payout`, `ShopOrder::scopeSearch`): what
+was typed is text, never a pattern, and a phone typed the local way (`0772 123456`) finds the stored `256772123456`.
+The orders list (`GET shop-orders`) shares `ShopOrder::scopeSearch` with refunds.
 
 ## Scheduled
 

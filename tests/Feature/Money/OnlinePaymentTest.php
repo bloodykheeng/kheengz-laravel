@@ -174,6 +174,8 @@ it('lets the buyer pay again after a decline, and flags a late approval of the o
     $this->getJson('/api/v1/payments?filter[search]=0701 234567&filter[refund_due]=1')->assertJsonPath('meta.total', 0);
     $this->getJson('/api/v1/payments?filter[refund_due]=1')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $third->id);
     $this->getJson('/api/v1/payments?filter[search]=0701 234567')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $second->id);
+    // What was typed is text, never a pattern: "%" used to match every payment.
+    $this->getJson('/api/v1/payments?filter[search]=%25')->assertJsonPath('meta.total', 0);
     $this->postJson("/api/v1/payments/{$third->id}/refund", ['refund_reference' => 'MP-REF-1'])->assertOk()->assertJsonPath('data.refund_due', false);
     $this->postJson("/api/v1/payments/{$third->id}/refund", ['refund_reference' => 'MP-REF-2'])->assertJsonValidationErrors(['refund_reference' => 'This payment was already refunded.']);
 });
@@ -239,6 +241,12 @@ it('stops the buyer cancelling a paid part, and owes them the whole part when th
 
     actingAsAdmin();
     $this->getJson('/api/v1/refunds?filter[pending]=1')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.refund_due', 15000);
+    // Found by the order's number (any case), the buyer's phone typed the local way, or the shop; "%" is text.
+    $this->getJson('/api/v1/refunds?filter[search]='.strtolower($order->number))->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/v1/refunds?filter[search]='.urlencode('0772 123456'))->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/v1/refunds?filter[search]='.urlencode($shop->name))->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/v1/refunds?filter[search]=%25')->assertJsonPath('meta.total', 0);
+    $this->getJson('/api/v1/refunds?filter[search]=nobody-at-all')->assertJsonPath('meta.total', 0);
     $this->postJson("/api/v1/shop-orders/{$part->id}/refund", ['refund_reference' => 'MTN-RF-1'])->assertOk()->assertJsonPath('data.refund_reference', 'MTN-RF-1');
     $this->postJson("/api/v1/shop-orders/{$part->id}/refund", ['refund_reference' => 'MTN-RF-1'])->assertJsonValidationErrors(['refund_reference' => 'This refund was already recorded.']);
     $this->getJson('/api/v1/refunds?filter[pending]=1')->assertJsonPath('meta.total', 0);

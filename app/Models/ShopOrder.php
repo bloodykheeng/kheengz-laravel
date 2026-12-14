@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Fulfilment;
 use App\Enums\PaymentMethod;
 use App\Enums\ShopOrderStatus;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -99,6 +100,31 @@ class ShopOrder extends Model
     public function scopeRunBy(Builder $query, User $user): Builder
     {
         return $query->whereIn('shop_id', Shop::query()->runBy($user)->select('id'));
+    }
+
+    /**
+     * A shop order by its order (number, buyer's name, buyer's phone typed the local way), its refund's reference, or
+     * the shop: the Refunds list's search. Typed text, never a pattern (App\Support\Like).
+     *
+     * @param  Builder<ShopOrder>  $query
+     * @return Builder<ShopOrder>
+     */
+    public function scopeSearch(Builder $query, string $term): Builder
+    {
+        $digits = ltrim((string) preg_replace('/\D/', '', $term), '0');
+
+        return $query->where(function (Builder $q) use ($term, $digits) {
+            Like::contains($q, 'shop_orders.refund_reference', $term);
+            $q->orWhereHas('order', function (Builder $o) use ($term, $digits) {
+                $o->where(function (Builder $w) use ($term, $digits) {
+                    Like::contains($w, 'orders.number', mb_strtoupper($term));
+                    Like::contains($w, 'orders.buyer_name', $term, 'or');
+                    if ($digits !== '') {
+                        Like::contains($w, 'orders.buyer_phone', $digits, 'or');
+                    }
+                });
+            })->orWhereHas('shop', fn (Builder $s) => Like::contains($s, 'shops.name', $term));
+        });
     }
 
     /** @return BelongsTo<Order, $this> */

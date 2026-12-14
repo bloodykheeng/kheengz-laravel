@@ -45,10 +45,8 @@ class ShopOrderController extends Controller
                 AllowedFilter::callback('status', fn (Builder $q, $value) => $q->whereIn('status', (array) $value)),
                 AllowedFilter::exact('fulfilment'),
                 AllowedFilter::callback('open', fn (Builder $q, $value) => filter_var($value, FILTER_VALIDATE_BOOLEAN) ? $q->whereIn('status', ShopOrderStatus::open()) : $q),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->whereHas('order', fn (Builder $o) => $o
-                    ->where('number', 'like', '%'.mb_strtoupper((string) $value).'%')
-                    ->orWhere('buyer_name', 'like', "%{$value}%")
-                    ->orWhere('buyer_phone', 'like', '%'.(Phone::international((string) $value) ?? preg_replace('/\D/', '', (string) $value)).'%'))),
+                // The order's number, the buyer's name or phone, the refund's reference, the shop (ShopOrder::scopeSearch).
+                AllowedFilter::scope('search'),
                 AllowedFilter::callback('created_from', fn (Builder $q, $value) => $q->where('created_at', '>=', BusinessDate::rangeStartUtc((string) $value))),
                 AllowedFilter::callback('created_to', fn (Builder $q, $value) => $q->where('created_at', '<=', BusinessDate::rangeEndUtc((string) $value))),
             )

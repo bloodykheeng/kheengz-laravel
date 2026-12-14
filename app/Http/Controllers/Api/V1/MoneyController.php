@@ -144,7 +144,7 @@ class MoneyController extends Controller
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('shop_id'),
                 AllowedFilter::exact('method'),
-                AllowedFilter::callback('search', fn (Builder $q, $v) => $q->where(fn (Builder $w) => $w->where('reference', 'like', "%{$v}%")->orWhere('account_number', 'like', "%{$v}%")->orWhereHas('shop', fn (Builder $s) => $s->where('name', 'like', "%{$v}%")))),
+                AllowedFilter::scope('search'),
                 AllowedFilter::callback('start_date', fn (Builder $q, $v) => $q->where('created_at', '>=', BusinessDate::rangeStartUtc((string) $v))),
                 AllowedFilter::callback('end_date', fn (Builder $q, $v) => $q->where('created_at', '<=', BusinessDate::rangeEndUtc((string) $v))),
             )
@@ -179,6 +179,7 @@ class MoneyController extends Controller
             ->allowedFilters(
                 AllowedFilter::callback('pending', fn (Builder $q, $v) => filter_var($v, FILTER_VALIDATE_BOOLEAN) ? $q->whereNull('refunded_at') : $q->whereNotNull('refunded_at')),
                 AllowedFilter::exact('shop_id'),
+                AllowedFilter::scope('search'),
             )
             ->defaultSort('-updated_at')
             ->orderBy('id', 'desc')
