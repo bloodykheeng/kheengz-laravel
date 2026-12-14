@@ -100,3 +100,18 @@ it('refuses a sale short of stock with how many Kheengz has, another shop\'s pro
     $this->postJson("/api/v1/shops/{$shop->id}/recorded-orders", $sale(['lines' => [['variant_id' => $variant->id, 'quantity' => '1']]]))->assertForbidden();
     expect(Order::query()->count())->toBe(0);
 });
+
+it('lets the phone download the shop\'s products to sell from, with prices and free stock', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+
+    $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders', 'products'])->assertJsonPath('counts.products', 1);
+    $this->getJson('/api/v1/sync/products')->assertOk()
+        ->assertJsonPath('data.0.id', $variant->product_id)
+        ->assertJsonPath('data.0.variants.0.id', $variant->id)
+        ->assertJsonPath('data.0.variants.0.price', 5000)
+        ->assertJsonPath('data.0.variants.0.free', '10');
+
+    $this->actingAs(User::factory()->create(), 'sanctum');
+    $this->getJson('/api/v1/sync/changes')->assertJsonPath('kinds', []);
+    $this->getJson('/api/v1/sync/products')->assertForbidden();
+});

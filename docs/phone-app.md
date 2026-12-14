@@ -27,7 +27,8 @@ screen reads, behind its list's check:
 
 | Kind | Reach | Shape |
 | --- | --- | --- |
-| `shop_orders` | `ShopOrder::runBy` (the shops this person runs), never a part awaiting payment (D41) | `ShopOrderResource` with items, steps, shop, location, payment |
+| `shop_orders` | `ShopOrder::runBy` (the shops this person runs), never a part awaiting payment (D41); open ones and the last 90 days | `ShopOrderResource` with items, steps, shop, location, payment |
+| `products` | the products of the shops this person runs (D49: to record a sale offline) | `SaleProductResource`: name, first photo, variants with unit, price, quantity breaks and free stock (a hint when sent; stock changes do not resend the product, and Kheengz checks the stock when the sale arrives) |
 
 Products, stock, riders and places join as the app reaches them (workspace `docs/plan-mobile-app.md` §4).
 

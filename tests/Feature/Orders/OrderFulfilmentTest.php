@@ -171,7 +171,7 @@ it('lets the phone download its shops\' orders a page at a time, and nobody else
     $stranger = User::factory()->create();
     Vendor::factory()->approved()->ownedBy($stranger)->create();
 
-    $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders'])->assertJsonPath('counts.shop_orders', 1);
+    $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders', 'products'])->assertJsonPath('counts.shop_orders', 1);
     $this->getJson('/api/v1/sync/shop_orders?limit=1')->assertOk()->assertJsonPath('data.0.id', $part->id)->assertJsonPath('data.0.changes.0.to', 'Placed')->assertJsonPath('next', null);
     $this->getJson('/api/v1/sync/shop_orders/ids')->assertOk()->assertJsonPath('ids', [$part->id]);
 

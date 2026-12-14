@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Enums\ShopOrderStatus;
+use App\Http\Resources\SaleProductResource;
 use App\Http\Resources\ShopOrderResource;
+use App\Models\Product;
+use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
 use Closure;
@@ -36,6 +39,13 @@ final class SyncKinds
                     ->where(fn (Builder $q) => $q->whereIn('shop_orders.status', ShopOrderStatus::open())->orWhere('shop_orders.updated_at', '>=', now()->subDays(self::KEEP_DAYS))),
                 'with' => ['order.latestPayment', 'refundedBy', 'shop', 'location', 'items', 'changes.user'],
                 'resource' => ShopOrderResource::class,
+            ],
+            // The shops' products, to record a sale offline (D49): names, variants, units, prices, free stock as a hint.
+            'products' => [
+                'allowed' => fn (User $user) => Shop::query()->runBy($user)->exists(),
+                'query' => fn (User $user) => Product::query()->whereIn('products.shop_id', Shop::query()->runBy($user)->select('id')),
+                'with' => ['photos' => fn ($q) => $q->limit(1), 'variants.unit', 'variants.priceBreaks', 'variants.stockLevels'],
+                'resource' => SaleProductResource::class,
             ],
         ];
     }
