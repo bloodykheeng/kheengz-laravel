@@ -7,6 +7,7 @@ use App\Http\Resources\FailedJobResource;
 use App\Http\Resources\JobResource;
 use App\Models\FailedJob;
 use App\Models\Job;
+use App\Support\Like;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\Group;
@@ -69,9 +70,12 @@ class JobController extends Controller
         $query = QueryBuilder::for(FailedJob::class)
             ->allowedFilters(
                 AllowedFilter::exact('queue'),
+                // Grouped: an OR left loose would escape the queue filter beside it.
                 AllowedFilter::callback('search', function ($q, $value) {
-                    $q->where('payload', 'like', '%'.$value.'%')
-                        ->orWhere('exception', 'like', '%'.$value.'%');
+                    $q->where(function ($w) use ($value) {
+                        Like::contains($w, 'payload', (string) $value);
+                        Like::contains($w, 'exception', (string) $value, 'or');
+                    });
                 }),
             )
             ->allowedSorts('id', 'queue', 'failed_at')

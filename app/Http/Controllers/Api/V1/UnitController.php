@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UnitResource;
 use App\Models\ProductVariant;
 use App\Models\Unit;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
@@ -36,7 +37,7 @@ class UnitController extends Controller
     {
         if ($request->has('page')) {
             return UnitResource::collection(QueryBuilder::for(Unit::query())
-                ->allowedFilters(AllowedFilter::callback('search', fn ($q, $value) => $q->where(fn ($w) => $w->where('name', 'like', "%{$value}%")->orWhere('plural', 'like', "%{$value}%"))))
+                ->allowedFilters(AllowedFilter::callback('search', fn ($q, $value) => $q->where(fn ($w) => Like::contains(Like::contains($w, 'name', (string) $value), 'plural', (string) $value, 'or'))))
                 ->allowedSorts('name', 'sort_order', 'created_at')
                 ->defaultSort('sort_order', 'name')
                 ->orderBy('id', 'desc')

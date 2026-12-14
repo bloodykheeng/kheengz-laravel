@@ -7,6 +7,7 @@ use App\Http\Resources\RiderResource;
 use App\Models\Rider;
 use App\Models\Vendor;
 use App\Rules\PhoneNumber;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Phone;
 use App\Traits\LoggableTrait;
@@ -28,7 +29,15 @@ class RiderController extends Controller
     public function index(Request $request, Vendor $vendor): AnonymousResourceCollection
     {
         $riders = $vendor->riders()->withCount('shopOrders')
-            ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$request->string('search').'%')->orWhere('phone', 'like', '%'.preg_replace('/\D/', '', (string) $request->string('search')).'%')))
+            ->when($request->filled('search'), fn ($q) => $q->where(function ($w) use ($request) {
+                // A name has no digits: matching the phone on none would match every rider.
+                $term = (string) $request->string('search');
+                $digits = ltrim((string) preg_replace('/\D/', '', $term), '0');
+                Like::contains($w, 'name', $term);
+                if ($digits !== '') {
+                    Like::contains($w, 'phone', $digits, 'or');
+                }
+            }))
             ->when($request->boolean('active'), fn ($q) => $q->where('is_active', true))
             ->orderByDesc('is_active')->orderBy('name')->orderBy('id', 'desc')
             ->paginate(PerPage::from($request))->appends($request->query());

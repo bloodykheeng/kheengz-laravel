@@ -13,6 +13,7 @@ use App\Notifications\CategoryRequestDecided;
 use App\Notifications\CategoryRequested;
 use App\Services\CategoryTree;
 use App\Services\Notifier;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
@@ -46,7 +47,7 @@ class CategoryRequestController extends Controller
             ->allowedFilters(
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('shop_id'),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where('name', 'like', "%{$value}%")),
+                AllowedFilter::callback('search', fn (Builder $q, $value) => Like::contains($q, 'name', (string) $value)),
             )
             ->allowedSorts('created_at', 'name', 'status')
             ->defaultSort('-created_at')

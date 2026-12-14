@@ -10,6 +10,7 @@ use App\Models\Vendor;
 use App\Rules\NationalIdNumber;
 use App\Rules\PhoneNumber;
 use App\Services\VendorApprovals;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Phone;
 use App\Traits\LoggableTrait;
@@ -43,11 +44,17 @@ class VendorController extends Controller
             ->allowedFilters(
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('kind'),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => $w
-                    ->where('name', 'like', "%{$value}%")
-                    ->orWhere('phone', 'like', '%'.preg_replace('/\D/', '', (string) $value).'%')
-                    ->orWhere('email', 'like', "%{$value}%")
-                    ->orWhere('national_id_number', 'like', '%'.strtoupper((string) $value).'%'))),
+                // A name has no digits: matching the phone on none would match every vendor.
+                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(function (Builder $w) use ($value) {
+                    $term = (string) $value;
+                    $digits = ltrim((string) preg_replace('/\D/', '', $term), '0');
+                    Like::contains($w, 'vendors.name', $term);
+                    if ($digits !== '') {
+                        Like::contains($w, 'vendors.phone', $digits, 'or');
+                    }
+                    Like::contains($w, 'vendors.email', $term, 'or');
+                    Like::contains($w, 'vendors.national_id_number', strtoupper($term), 'or');
+                })),
             )
             ->allowedSorts('name', 'status', 'created_at', 'approved_at')
             ->defaultSort('-created_at')

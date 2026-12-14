@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductAttributeResource;
 use App\Models\ProductAttribute;
 use App\Models\ProductAttributeOption;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
@@ -35,7 +36,7 @@ class ProductAttributeController extends Controller
         $attributes = QueryBuilder::for(ProductAttribute::query())
             ->allowedFilters(
                 AllowedFilter::exact('input_type'),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where('name', 'like', "%{$value}%")),
+                AllowedFilter::callback('search', fn (Builder $q, $value) => Like::contains($q, 'name', (string) $value)),
             )
             ->allowedSorts('name', 'created_at')
             ->defaultSort('name')

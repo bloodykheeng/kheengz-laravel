@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\StockLevel;
 use App\Notifications\ProductBlocked;
 use App\Services\ProductCatalogue;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
@@ -43,9 +44,8 @@ class ProductController extends Controller
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('category_id'),
                 AllowedFilter::callback('section_id', fn (Builder $q, $value) => $q->whereHas('sections', fn ($s) => $s->whereKey($value))),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => $w
-                    ->where('name', 'like', "%{$value}%")
-                    ->orWhereHas('variants', fn ($v) => $v->where('sku', 'like', "%{$value}%")->orWhere('barcode', $value)))),
+                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => Like::contains($w, 'products.name', (string) $value)
+                    ->orWhereHas('variants', fn ($v) => Like::contains($v, 'sku', (string) $value)->orWhere('barcode', $value)))),
             )
             ->allowedSorts('name', 'status', 'created_at', 'updated_at')
             ->defaultSort('-updated_at')

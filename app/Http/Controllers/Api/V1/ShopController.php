@@ -14,6 +14,7 @@ use App\Rules\ShopSlug;
 use App\Services\ShopHomepage;
 use App\Services\ShopReviews;
 use App\Support\BusinessDate;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Phone;
 use App\Traits\LoggableTrait;
@@ -52,9 +53,7 @@ class ShopController extends Controller
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('shop_type'),
                 AllowedFilter::exact('vendor_id'),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => $w
-                    ->where('name', 'like', "%{$value}%")
-                    ->orWhere('slug', 'like', "%{$value}%"))),
+                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => Like::contains(Like::contains($w, 'shops.name', (string) $value), 'shops.slug', (string) $value, 'or'))),
             )
             ->allowedSorts('name', 'status', 'created_at', 'approved_at')
             ->defaultSort('-created_at')

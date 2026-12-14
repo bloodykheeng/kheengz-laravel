@@ -14,6 +14,7 @@ use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\StockLedger;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Support\Quantity;
 use App\Traits\LoggableTrait;
@@ -147,10 +148,9 @@ class StockController extends Controller
                     'low' => $q->whereRaw("{$free} > 0")->whereNotNull('low_stock_at')->whereRaw("{$free} <= low_stock_at"),
                     default => $q,
                 }),
-                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => $w
-                    ->where('sku', 'like', "%{$value}%")
+                AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => Like::contains($w, 'sku', (string) $value)
                     ->orWhere('barcode', $value)
-                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$value}%")))),
+                    ->orWhereHas('product', fn ($p) => Like::contains($p, 'products.name', (string) $value)))),
             )
             ->allowedSorts('available')
             ->defaultSort('available')

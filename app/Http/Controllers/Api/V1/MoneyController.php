@@ -19,6 +19,7 @@ use App\Payments\GatewayUnavailable;
 use App\Payments\MarzPay\MarzPayClient;
 use App\Services\Payouts;
 use App\Support\BusinessDate;
+use App\Support\Like;
 use App\Support\PerPage;
 use App\Traits\LoggableTrait;
 use Dedoc\Scramble\Attributes\Group;
@@ -82,7 +83,7 @@ class MoneyController extends Controller
             ->select(['shops.id', 'shops.name', 'shops.slug', 'shops.owing_since', 'shops.debt_hidden_at', 'shops.debt_warned_at'])
             ->selectSub($balance, 'balance')
             ->whereHas('ledgerEntries')
-            ->when($request->filled('search'), fn (Builder $q) => $q->where('shops.name', 'like', '%'.$request->string('search').'%'))
+            ->when($request->filled('search'), fn (Builder $q) => Like::contains($q, 'shops.name', (string) $request->string('search')))
             ->when($request->boolean('owing'), fn (Builder $q) => $q->whereRaw('('.$balance->toSql().') < 0', $balance->getBindings()))
             ->orderBy('balance')->orderBy('shops.id', 'desc')
             ->paginate(PerPage::from($request))
