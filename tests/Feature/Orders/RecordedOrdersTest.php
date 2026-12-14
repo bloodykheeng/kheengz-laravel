@@ -8,6 +8,8 @@
 use App\Enums\LedgerKind;
 use App\Jobs\SendSmsJob;
 use App\Models\Order;
+use App\Models\ProductOption;
+use App\Models\ProductOptionValue;
 use App\Models\ShopLedgerEntry;
 use App\Models\ShopOrder;
 use App\Models\StockLevel;
@@ -103,12 +105,16 @@ it('refuses a sale short of stock with how many Kheengz has, another shop\'s pro
 
 it('lets the phone download the shop\'s products to sell from, with prices and free stock', function () {
     ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    // A variant with an option (its label reads the option values: the phone found this missing, 14 Dec 2026).
+    $colour = ProductOption::query()->create(['product_id' => $variant->product_id, 'name' => 'Colour', 'position' => 0]);
+    $variant->optionValues()->attach(ProductOptionValue::query()->create(['product_option_id' => $colour->id, 'value' => 'Blue', 'position' => 0]));
 
     $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders', 'products'])->assertJsonPath('counts.products', 1);
     $this->getJson('/api/v1/sync/products')->assertOk()
         ->assertJsonPath('data.0.id', $variant->product_id)
         ->assertJsonPath('data.0.shop_name', $shop->name)
         ->assertJsonPath('data.0.variants.0.id', $variant->id)
+        ->assertJsonPath('data.0.variants.0.label', 'Blue')
         ->assertJsonPath('data.0.variants.0.price', 5000)
         ->assertJsonPath('data.0.variants.0.free', '10');
 

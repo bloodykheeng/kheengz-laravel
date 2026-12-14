@@ -44,7 +44,7 @@ final class SyncKinds
             'products' => [
                 'allowed' => fn (User $user) => Shop::query()->runBy($user)->exists(),
                 'query' => fn (User $user) => Product::query()->whereIn('products.shop_id', Shop::query()->runBy($user)->select('id')),
-                'with' => ['shop:id,name', 'photos' => fn ($q) => $q->limit(1), 'variants.unit', 'variants.priceBreaks', 'variants.stockLevels'],
+                'with' => ['shop:id,name', 'photos' => fn ($q) => $q->limit(1), 'variants.unit', 'variants.priceBreaks', 'variants.stockLevels', 'variants.optionValues.option'],
                 'resource' => SaleProductResource::class,
             ],
         ];
