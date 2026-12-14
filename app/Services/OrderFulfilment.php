@@ -30,13 +30,16 @@ class OrderFulfilment
     ) {}
 
     /**
-     * `quiet` leaves the notices to the caller (a payment landing tells the buyer once for the whole order).
+     * `quiet` leaves the notices to the caller (a payment landing tells the buyer once for the whole order). `recorded`
+     * is a step taken on the phone app (docs/phone-app.md): the step's id made on the phone, when it happened (already
+     * clamped by the caller) and the device.
      *
      * @param  array{rider_id?: string|null, rider_name?: string|null, rider_phone?: string|null, rider_plate?: string|null}  $rider
+     * @param  array{id?: string, moved_at?: \DateTimeInterface, device?: string|null}  $recorded
      */
-    public function move(ShopOrder $shopOrder, ShopOrderStatus $to, OrderActor $by, ?User $user = null, ?string $reason = null, array $rider = [], bool $quiet = false): ShopOrder
+    public function move(ShopOrder $shopOrder, ShopOrderStatus $to, OrderActor $by, ?User $user = null, ?string $reason = null, array $rider = [], bool $quiet = false, array $recorded = []): ShopOrder
     {
-        $from = DB::transaction(function () use ($shopOrder, $to, $by, $user, $reason, $rider) {
+        $from = DB::transaction(function () use ($shopOrder, $to, $by, $user, $reason, $rider, $recorded) {
             /** @var ShopOrder $locked */
             $locked = ShopOrder::query()->whereKey($shopOrder->id)->lockForUpdate()->firstOrFail();
             $from = $locked->status;
@@ -78,13 +81,19 @@ class OrderFulfilment
 
             $this->money->moved($locked, $to);
 
-            $locked->changes()->create([
+            $change = $locked->changes()->make([
                 'from_status' => $from,
                 'to_status' => $to,
                 'actor' => $by,
                 'user_id' => $user?->id,
                 'reason' => filled($reason) ? mb_substr((string) $reason, 0, 300) : null,
+                'moved_at' => $recorded['moved_at'] ?? now(),
+                'device' => $recorded['device'] ?? null,
             ]);
+            if (isset($recorded['id'])) {
+                $change->setAttribute('id', $recorded['id']);
+            }
+            $change->save();
 
             return $from;
         });

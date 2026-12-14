@@ -74,7 +74,10 @@ class ShopOrderResource extends JsonResource
                 'actor' => $c->actor->value,
                 'by' => $c->actor === OrderActor::Shop || $c->actor === OrderActor::Kheengz ? $c->user?->name : null,
                 'reason' => $c->reason,
-                'at' => $c->created_at,
+                // When it happened (a step taken offline on the phone keeps the phone's time), and when it reached Kheengz.
+                'at' => $c->moved_at,
+                'reached_at' => $c->created_at,
+                'device' => $c->device,
             ])->values()),
             // When the shop got it: at once for pay on delivery, once paid for a part paid online.
             'placed_at' => $this->placed_at,

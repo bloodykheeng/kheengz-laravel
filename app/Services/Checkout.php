@@ -193,7 +193,7 @@ class Checkout
                         ]);
                         app(StockLedger::class)->hold($item->variant, $location, $line['quantity'], 'shop_order', $shopOrder->id);
                     }
-                    $shopOrder->changes()->create(['from_status' => null, 'to_status' => $status, 'actor' => OrderActor::Buyer]);
+                    $shopOrder->changes()->create(['from_status' => null, 'to_status' => $status, 'actor' => OrderActor::Buyer, 'moved_at' => now()]);
                 }
 
                 $buyer->forceFill(['name' => trim($data['name']), 'email' => $order->buyer_email ?? $buyer->email, 'last_seen_at' => now()])->save();

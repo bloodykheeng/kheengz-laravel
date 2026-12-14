@@ -78,7 +78,7 @@ class OrderResource extends JsonResource
                     'phone' => Phone::local($part->location->phone),
                 ] : null,
                 'items' => OrderItemResource::collection($part->items),
-                'steps' => $part->changes->map(fn (ShopOrderStatusChange $c) => ['status' => $c->to_status->value, 'reason' => $c->reason, 'at' => $c->created_at])->values(),
+                'steps' => $part->changes->map(fn (ShopOrderStatusChange $c) => ['status' => $c->to_status->value, 'reason' => $c->reason, 'at' => $c->moved_at])->values(),
             ])->values(),
         ];
     }

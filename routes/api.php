@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\ShopSectionController;
 use App\Http\Controllers\Api\V1\StockController;
 use App\Http\Controllers\Api\V1\StorefrontController;
+use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\Api\V1\UnitController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VendorApplicationController;
@@ -309,6 +310,14 @@ Route::prefix('v1')->name('api.')->group(function () {
         Route::get('dashboard/overview', [DashboardController::class, 'overview'])->name('dashboard.overview');
         Route::get('shop-orders/{shopOrder}', [ShopOrderController::class, 'show'])->middleware('can:view,shopOrder')->name('shop-orders.show');
         Route::post('shop-orders/{shopOrder}/status', [ShopOrderController::class, 'status'])->middleware('can:view,shopOrder')->name('shop-orders.status');
+
+        // ── The phone app's download for offline work (D45; docs/phone-app.md) ───────
+        // Each kind is the person's own reach, checked by SyncController through App\Support\SyncKinds.
+        Route::prefix('sync')->name('sync.')->group(function () {
+            Route::get('changes', [SyncController::class, 'changes'])->name('changes');
+            Route::get('{kind}/ids', [SyncController::class, 'ids'])->name('ids');
+            Route::get('{kind}', [SyncController::class, 'pull'])->name('pull');
+        });
 
         Route::get('vendors/{vendor}/riders', [RiderController::class, 'index'])->middleware('can:view,vendor')->name('riders.index');
         Route::post('vendors/{vendor}/riders', [RiderController::class, 'store'])->middleware('can:manageRiders,vendor')->name('riders.store');

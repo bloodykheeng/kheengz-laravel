@@ -165,3 +165,73 @@ it('reminds a shop at two hours and cancels at twenty four', function () {
         ->and(stockOf($variant->id))->toBe(['10.000', '0.000']);
     Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'did not confirm your order'));
 });
+
+it('lets the phone download its shops\' orders a page at a time, and nobody else\'s', function () {
+    ['part' => $part, 'owner' => $owner] = placedOrder();
+    $stranger = User::factory()->create();
+    Vendor::factory()->approved()->ownedBy($stranger)->create();
+
+    $first = $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders'])->assertJsonPath('counts.shop_orders', 1);
+    $this->getJson('/api/v1/sync/shop_orders?limit=1')->assertOk()->assertJsonPath('data.0.id', $part->id)->assertJsonPath('data.0.changes.0.to', 'Placed')->assertJsonPath('next', null);
+    $this->getJson('/api/v1/sync/shop_orders/ids')->assertOk()->assertJsonPath('ids', [$part->id]);
+
+    // Nothing changed since the probe: the next one says so; a move makes it change.
+    $this->getJson('/api/v1/sync/changes?since='.urlencode($first->json('server_time')))->assertJsonPath('changed', ['shop_orders']);
+    $this->travel(2)->seconds();
+    $since = now()->toIso8601ZuluString();
+    $this->travel(2)->seconds();
+    $this->getJson('/api/v1/sync/changes?since='.urlencode($since))->assertJsonPath('changed', []);
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed'])->assertOk();
+    $this->getJson('/api/v1/sync/changes?since='.urlencode($since))->assertJsonPath('changed', ['shop_orders']);
+
+    $this->actingAs($stranger, 'sanctum');
+    $this->getJson('/api/v1/sync/shop_orders')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/sync/unknown')->assertUnprocessable();
+});
+
+it('splits orders changed in the same second across pages without losing one', function () {
+    ['part' => $part, 'owner' => $owner] = placedOrder();
+    // Two more parts of the same order, so three rows share one shop and one second.
+    foreach ([2, 3] as $sequence) {
+        $part->replicate()->forceFill(['id' => strtolower((string) Str::ulid()), 'sequence' => $sequence])->save();
+    }
+    ShopOrder::query()->update(['updated_at' => now()->startOfSecond()]);
+    $this->actingAs($owner, 'sanctum');
+
+    $seen = [];
+    $after = null;
+    do {
+        $page = $this->getJson('/api/v1/sync/shop_orders?limit=2'.($after ? '&after='.urlencode($after) : ''))->assertOk();
+        $seen = [...$seen, ...array_column($page->json('data'), 'id')];
+        $after = $page->json('next');
+    } while ($after);
+
+    expect($seen)->toHaveCount(3)->and(array_unique($seen))->toHaveCount(3);
+});
+
+it('takes a move made offline once, at the phone\'s time, however often it is sent', function () {
+    ['part' => $part] = placedOrder();
+    $step = strtolower((string) Str::ulid());
+    $earlier = now()->subMinutes(30)->toIso8601ZuluString();
+
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed', 'id' => $step, 'moved_at' => $earlier])
+        ->assertOk()->assertJsonPath('data.status', 'Confirmed');
+    // The network dropped before the answer: the same step again is the same step, not a second move.
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed', 'id' => strtoupper($step), 'moved_at' => $earlier])
+        ->assertOk()->assertJsonPath('message', "Already saved: {$part->reference()} is Confirmed.");
+    expect($part->changes()->where('to_status', 'Confirmed')->count())->toBe(1);
+
+    $change = $part->changes()->find($step);
+    // Never before the order's last step (it was placed a moment ago), never in the future.
+    expect($change->moved_at->greaterThanOrEqualTo($part->changes()->where('to_status', 'Placed')->value('moved_at')))->toBeTrue()
+        ->and($change->created_at->greaterThanOrEqualTo($change->moved_at))->toBeTrue();
+
+    $ahead = strtolower((string) Str::ulid());
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Packed', 'id' => $ahead, 'moved_at' => now()->addDay()->toIso8601ZuluString()])->assertOk();
+    expect($part->changes()->find($ahead)->moved_at->lessThanOrEqualTo(now()))->toBeTrue();
+
+    // An id from another order is refused.
+    $other = $part->replicate()->forceFill(['id' => strtolower((string) Str::ulid()), 'sequence' => 2, 'status' => ShopOrderStatus::Placed]);
+    $other->save();
+    $this->postJson("/api/v1/shop-orders/{$other->id}/status", ['status' => 'Confirmed', 'id' => $step])->assertConflict();
+});

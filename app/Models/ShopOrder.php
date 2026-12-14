@@ -129,7 +129,7 @@ class ShopOrder extends Model
 
         return $query->whereIn('shop_orders.id', DB::table('shop_order_status_changes')->select('shop_order_id')
             ->whereIn('to_status', array_map(fn (ShopOrderStatus $s) => $s->value, $statuses))
-            ->whereBetween('created_at', [$from, $to]));
+            ->whereBetween('moved_at', [$from, $to]));
     }
 
     /**
@@ -208,6 +208,6 @@ class ShopOrder extends Model
 
     public function changes(): HasMany
     {
-        return $this->hasMany(ShopOrderStatusChange::class)->orderBy('created_at')->orderBy('id');
+        return $this->hasMany(ShopOrderStatusChange::class)->orderBy('moved_at')->orderBy('id');
     }
 }

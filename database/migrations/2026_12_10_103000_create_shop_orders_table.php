@@ -51,6 +51,7 @@ return new class extends Migration
             $table->index(['shop_id', 'status', 'created_at']);
             $table->index(['status', 'created_at']);
             $table->index(['status', 'placed_at']);
+            $table->index(['shop_id', 'updated_at', 'id']);       // the phone app's sync pages (docs/phone-app.md)
 
             $table->foreign('order_id')->references('id')->on('orders')->onDelete('restrict');
             $table->foreign('shop_id')->references('id')->on('shops')->onDelete('restrict');

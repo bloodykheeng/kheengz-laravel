@@ -7,6 +7,7 @@ use App\Enums\ShopOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ShopOrderResource;
 use App\Models\ShopOrder;
+use App\Models\ShopOrderStatusChange;
 use App\Rules\PhoneNumber;
 use App\Services\OrderFulfilment;
 use App\Support\BusinessDate;
@@ -14,8 +15,10 @@ use App\Support\PerPage;
 use App\Support\Phone;
 use App\Support\ReportScope;
 use App\Traits\LoggableTrait;
+use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -110,9 +113,18 @@ class ShopOrderController extends Controller
             'rider_name' => ['nullable', 'string', 'min:2', 'max:120'],
             'rider_phone' => ['nullable', 'string', new PhoneNumber],
             'rider_plate' => ['nullable', 'string', 'max:20'],
+            // A step taken on the phone app, maybe offline (docs/phone-app.md): its id made on the phone, and when.
+            'id' => ['nullable', 'string', 'ulid'],
+            'moved_at' => ['nullable', 'date'],
         ]);
         $to = ShopOrderStatus::from($validated['status']);
         $user = $request->user();
+
+        // The same step sent again (the phone never heard the answer): answered with what is saved, never moved twice.
+        $stepId = isset($validated['id']) ? strtolower($validated['id']) : null;
+        if ($stepId !== null && ($repeat = $this->savedStep($stepId, $shopOrder))) {
+            return $repeat;
+        }
 
         $actor = match (true) {
             $user->can('fulfil', $shopOrder) => OrderActor::Shop,
@@ -121,7 +133,17 @@ class ShopOrderController extends Controller
         };
 
         $from = $shopOrder->status;
-        $moved = $this->fulfilment->move($shopOrder, $to, $actor, $user, $validated['reason'] ?? null, $validated);
+        $recorded = $stepId === null ? [] : [
+            'id' => $stepId,
+            'moved_at' => $this->clampedMoment($validated['moved_at'] ?? null, $shopOrder),
+            'device' => $user->currentAccessToken()?->getAttribute('name'),
+        ];
+        try {
+            $moved = $this->fulfilment->move($shopOrder, $to, $actor, $user, $validated['reason'] ?? null, $validated, false, $recorded);
+        } catch (UniqueConstraintViolationException $e) {
+            // Two copies of one step raced: the loser is answered with the winner's.
+            return $this->savedStep((string) $stepId, $shopOrder) ?? throw $e;
+        }
 
         $this->logActivity('shop_order_moved', "Order {$moved->reference()} moved from {$from->value} to {$to->value}.", [
             'from' => $from->value, 'to' => $to->value, 'actor' => $actor->value, 'reason' => $validated['reason'] ?? null, 'rider' => $moved->rider_name,
@@ -131,5 +153,36 @@ class ShopOrderController extends Controller
             'message' => "{$moved->reference()} is {$to->value}.",
             'data' => $this->show($moved)->resolve(),
         ]);
+    }
+
+    /**
+     * A step already saved under this id: this order's is answered as saved (200); another order's id is refused (409).
+     */
+    private function savedStep(string $stepId, ShopOrder $shopOrder): ?JsonResponse
+    {
+        $saved = ShopOrderStatusChange::query()->find($stepId);
+        if (! $saved) {
+            return null;
+        }
+        abort_if($saved->shop_order_id !== $shopOrder->id, 409, 'That step belongs to another order.');
+
+        return response()->json([
+            'message' => "Already saved: {$shopOrder->reference()} is {$saved->to_status->value}.",
+            'data' => $this->show($shopOrder->refresh())->resolve(),
+        ]);
+    }
+
+    /**
+     * When a step sent from a phone happened: the phone's time, never later than now (a clock running ahead is
+     * clamped, never refused, or the step would be stuck on the phone) and never before the order's last step.
+     */
+    private function clampedMoment(?string $sent, ShopOrder $shopOrder): CarbonImmutable
+    {
+        $now = CarbonImmutable::now();
+        $moment = $sent ? CarbonImmutable::parse($sent)->utc() : $now;
+        $last = $shopOrder->changes()->reorder()->max('moved_at');
+        $floor = $last ? CarbonImmutable::parse((string) $last) : null;
+
+        return $moment->min($now)->max($floor ?? $moment);
     }
 }
