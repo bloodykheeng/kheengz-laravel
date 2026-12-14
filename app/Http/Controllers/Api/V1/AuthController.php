@@ -20,6 +20,9 @@ class AuthController extends Controller
 {
     use LoggableTrait, RecordsUserLogins;
 
+    /** The `app` the phone app for shops sends with its sign-in. */
+    public const SHOP_APP = 'shops';
+
     /**
      * Authenticate a user and issue an API token.
      *
@@ -37,6 +40,8 @@ class AuthController extends Controller
             'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
             'device_name' => ['sometimes', 'string', 'max:255'],
+            // The phone app for shops says so, and only vendor owners and staff are let in (D45).
+            'app' => ['sometimes', 'string', 'in:'.self::SHOP_APP],
             // `timezone` is deliberately NOT validated here. It is an optional
             // display preference the browser volunteers, so a stale or
             // unrecognised zone must never be able to fail a sign-in.
@@ -54,6 +59,15 @@ class AuthController extends Controller
 
         if ($user->status !== 'Active') {
             return response()->json(['message' => 'This account is not active. Please contact '.config('app.name').' support.'], 403);
+        }
+
+        // The shop app serves vendors' people only. Refused here, before a token exists, so a phone never downloads
+        // a shop's data for someone the app is not for (D45; Letshego and MRDRS refused after downloading).
+        if ($request->input('app') === self::SHOP_APP && ! $user->vendors()->exists()) {
+            return response()->json([
+                'message' => 'This app is for shops selling on '.config('app.name').'. Sign in on the website instead: '.rtrim((string) config('app.frontend_url'), '/').'/login',
+                'code' => 'role_not_on_app',
+            ], 403);
         }
 
         // Signed up but never confirmed the email: send a fresh code and ask for it.

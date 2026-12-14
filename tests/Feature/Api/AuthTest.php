@@ -7,6 +7,7 @@
 
 use App\Models\Activity;
 use App\Models\User;
+use App\Models\Vendor;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -34,6 +35,26 @@ it('refuses a wrong password with the same message as an unknown account', funct
     $unknown = $this->postJson('/api/v1/auth/login', ['email' => 'nobody@example.com', 'password' => 'nope'])->assertUnprocessable();
 
     expect($wrong->json('errors.email.0'))->toBe($unknown->json('errors.email.0'));
+});
+
+it('lets only vendors\' people into the shop app, refusing others before any token exists', function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $admin = User::factory()->create(['email' => 'admin@example.com', 'password' => Hash::make('secret123'), 'status' => 'Active']);
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'password' => Hash::make('secret123'), 'status' => 'Active']);
+    Vendor::factory()->ownedBy($owner)->create();
+
+    $this->postJson('/api/v1/auth/login', ['email' => 'admin@example.com', 'password' => 'secret123', 'app' => 'shops'])
+        ->assertForbidden()
+        ->assertJsonPath('code', 'role_not_on_app')
+        ->assertJsonMissingPath('token');
+    expect($admin->tokens()->count())->toBe(0);
+
+    $this->postJson('/api/v1/auth/login', ['email' => 'owner@example.com', 'password' => 'secret123', 'app' => 'shops'])
+        ->assertOk()->assertJsonStructure(['token']);
+    // The website asks for no app and is unchanged.
+    $this->postJson('/api/v1/auth/login', ['email' => 'admin@example.com', 'password' => 'secret123'])->assertOk();
+    $this->postJson('/api/v1/auth/login', ['email' => 'admin@example.com', 'password' => 'secret123', 'app' => 'other'])
+        ->assertUnprocessable()->assertJsonValidationErrors('app');
 });
 
 it('refuses an inactive account', function () {

@@ -12,6 +12,8 @@ One topic per file, updated in the same change as the code it describes. The wor
 | [storefront.md](storefront.md) | What is on sale, a shop's look and homepage blocks, the public storefront, filters, search, stock states | Kheengz |
 | [orders.md](orders.md) | Delivery areas, the buyer's phone code and token, checkout, shop orders and their steps, riders, the 2 h / 24 h clock, who hears what | Kheengz |
 | [payments.md](payments.md) | Paying online (MarzPay, OlyCash, card, the sandbox), the webhooks, the shop ledger, payouts, debt and hiding, refunds, the money screens | Kheengz |
+| [dashboard.md](dashboard.md) | The home's figures, charts and Needs you now; `ReportScope` (period and shop) and the orders list's `moved` window | Kheengz |
+| [phone-app.md](phone-app.md) | What the API does for the phone app for shops: who may sign in to it, and (as it lands) the sync | Kheengz |
 | [visitor-origin.md](visitor-origin.md) | Country, region, IP and device on the audit trail and on orders | Kheengz |
 | [rate-limits.md](rate-limits.md) | Buyer limits per person, not per IP | GiftNest, rewritten |
 | [reference-numbers.md](reference-numbers.md) | Order and payout numbers from `SerialCounter`, never reused | Alpha |
