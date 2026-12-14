@@ -235,3 +235,16 @@ it('takes a move made offline once, at the phone\'s time, however often it is se
     $other->save();
     $this->postJson("/api/v1/shop-orders/{$other->id}/status", ['status' => 'Confirmed', 'id' => $step])->assertConflict();
 });
+
+it('tells the shop who stopped an order when its offline step arrives too late', function () {
+    ['part' => $part] = placedOrder();
+    $this->flushHeaders();
+    $this->withHeader('X-Buyer-Token', buyerToken())
+        ->postJson("/api/v1/public/orders/{$part->order->number}/parts/{$part->sequence}/cancel", ['reason' => 'Bought elsewhere'])->assertOk();
+    $this->flushHeaders();
+    $this->actingAs($part->shop->vendor->members()->firstOrFail(), 'sanctum');
+
+    $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed', 'id' => strtolower((string) Str::ulid()), 'moved_at' => now()->subMinutes(5)->toIso8601ZuluString()])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.status.0', 'The buyer marked it Cancelled (Bought elsewhere) before this reached Kheengz, so it cannot become Confirmed.');
+});

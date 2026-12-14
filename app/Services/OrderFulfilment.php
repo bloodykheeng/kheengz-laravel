@@ -45,7 +45,7 @@ class OrderFulfilment
             $from = $locked->status;
 
             if (! $from->canMoveTo($to, $locked->fulfilment)) {
-                throw ValidationException::withMessages(['status' => [$from === $to ? "It is already {$to->value}." : "A {$from->value} order cannot become {$to->value}."]]);
+                throw ValidationException::withMessages(['status' => [$this->whyNot($locked, $from, $to)]]);
             }
             if ($from === ShopOrderStatus::AwaitingPayment && ($by === OrderActor::Shop || ($to === ShopOrderStatus::Placed && $by !== OrderActor::Automatic))) {
                 throw ValidationException::withMessages(['status' => ['It is not paid yet.']]);
@@ -104,6 +104,30 @@ class OrderFulfilment
         }
 
         return $shopOrder;
+    }
+
+    /**
+     * Why a step is refused, in words a shop can act on. Most often it reaches Kheengz after someone else moved the
+     * order (the buyer cancelled while the shop's phone was offline): say who did what, and why when they said.
+     */
+    private function whyNot(ShopOrder $order, ShopOrderStatus $from, ShopOrderStatus $to): string
+    {
+        if ($from === $to) {
+            return "It is already {$to->value}.";
+        }
+        $last = $order->changes()->reorder()->orderByDesc('moved_at')->orderByDesc('id')->first();
+        if ($last !== null && $last->to_status === $from && $last->actor !== OrderActor::Shop) {
+            $who = match ($last->actor) {
+                OrderActor::Buyer => 'The buyer',
+                OrderActor::Kheengz => 'Kheengz',
+                default => 'Kheengz automatically',
+            };
+            $why = filled($last->reason) ? " ({$last->reason})" : '';
+
+            return "{$who} marked it {$from->value}{$why} before this reached Kheengz, so it cannot become {$to->value}.";
+        }
+
+        return "It is {$from->value} now, so it cannot become {$to->value}.";
     }
 
     /**

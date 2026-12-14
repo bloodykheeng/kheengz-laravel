@@ -53,7 +53,8 @@ The same endpoint as the website, with two optional fields for a step taken on t
   clock running ahead) and not before the order's last step. `created_at` is when it reached Kheengz; `device` is
   the app token's name ("Kheengz app on ...").
 - A step the order no longer allows (the buyer cancelled, the 24 hours ran out, someone else moved it) is refused as
-  on the web (422 with the reason); the phone shows it as refused, with that reason.
+  on the web (422), in words a shop can act on: "The buyer marked it Cancelled (Bought elsewhere) before this reached
+  Kheengz, so it cannot become Confirmed." The phone shows it on the order, with the order as Kheengz has it.
 - The dashboard's figures, the orders list's `moved` window and the buyer's tracking page read `moved_at`, so a step
   counts when it happened, not when the phone found a network.
 
