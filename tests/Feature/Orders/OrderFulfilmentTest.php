@@ -55,8 +55,10 @@ function stockOf(string $variantId): array
 it('takes a delivery from placed to delivered, selling the stock at the end', function () {
     ['part' => $part, 'variant' => $variant, 'shop' => $shop] = placedOrder();
 
-    $this->getJson('/api/v1/shop-orders')->assertJsonPath('data.0.id', $part->id)->assertJsonPath('waiting', 1);
+    $this->getJson('/api/v1/shop-orders')->assertJsonPath('data.0.id', $part->id)->assertJsonPath('waiting', 1)->assertJsonPath('statuses.Placed', 1);
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Confirmed'])->assertOk()->assertJsonPath('data.status', 'Confirmed');
+    // Each status counted for the phone's tabs, filtered or not.
+    $this->getJson('/api/v1/shop-orders?filter[status]=Placed')->assertJsonCount(0, 'data')->assertJsonPath('statuses.Confirmed', 1)->assertJsonMissingPath('statuses.Placed');
     Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => str_contains($job->message, 'confirmed your order') && str_contains($job->message, 'Usual delivery time: Same day.'));
 
     $this->postJson("/api/v1/shop-orders/{$part->id}/status", ['status' => 'Out for delivery'])->assertJsonValidationErrors('rider_id');

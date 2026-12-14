@@ -75,8 +75,21 @@ class ShopOrderController extends Controller
             ->paginate(PerPage::from($request))
             ->appends($request->query());
 
+        // How many of this person's orders stand at each status (for one shop when the list is for one), so a phone's
+        // status tabs carry their counts without a request per tab.
+        $byStatus = (clone $scope)
+            ->when($request->input('filter.shop_id'), fn (Builder $q, $shopId) => $q->where('shop_id', $shopId))
+            ->toBase()
+            ->select('status')
+            ->selectRaw('count(*) as orders')
+            ->groupBy('status')
+            ->orderBy('status')
+            ->pluck('orders', 'status')
+            ->map(fn ($count) => (int) $count);
+
         return ShopOrderResource::collection($orders)->additional([
             'waiting' => (clone $scope)->where('status', ShopOrderStatus::Placed)->count(),
+            'statuses' => (object) $byStatus->all(),
         ]);
     }
 
