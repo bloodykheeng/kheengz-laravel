@@ -25,6 +25,7 @@ class SaleProductResource extends JsonResource
         return [
             'id' => $this->id,
             'shop_id' => $this->shop_id,
+            'shop_name' => $this->whenLoaded('shop', fn () => $this->shop->name),
             'name' => $this->name,
             'status' => $this->status->value,
             'photo_url' => $this->whenLoaded('photos', fn () => $this->photos->first()?->thumbUrl()),

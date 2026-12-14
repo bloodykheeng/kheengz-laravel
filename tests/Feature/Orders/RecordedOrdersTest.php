@@ -107,6 +107,7 @@ it('lets the phone download the shop\'s products to sell from, with prices and f
     $this->getJson('/api/v1/sync/changes')->assertOk()->assertJsonPath('kinds', ['shop_orders', 'products'])->assertJsonPath('counts.products', 1);
     $this->getJson('/api/v1/sync/products')->assertOk()
         ->assertJsonPath('data.0.id', $variant->product_id)
+        ->assertJsonPath('data.0.shop_name', $shop->name)
         ->assertJsonPath('data.0.variants.0.id', $variant->id)
         ->assertJsonPath('data.0.variants.0.price', 5000)
         ->assertJsonPath('data.0.variants.0.free', '10');
