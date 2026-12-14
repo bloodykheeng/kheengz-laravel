@@ -114,7 +114,7 @@ class DemoShopSeeder extends Seeder
         $this->deliver($shop, $owner);
         $vendor->riders()->create(['name' => 'Musa Kato', 'phone' => '256700000098', 'plate' => 'UFA 123K', 'is_active' => true, 'created_by' => $owner->id]);
 
-        $this->command?->info('Demo shop: Home Nest Demo opened at /s/'.self::SLUG.' with '.count(self::PRODUCTS).' products.');
+        $this->command?->info('Demo shop: Home Nest Demo opened at /shop/'.self::SLUG.' with '.count(self::PRODUCTS).' products.');
     }
 
     /**

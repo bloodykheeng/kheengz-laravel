@@ -161,7 +161,7 @@ app's `REVALIDATE_SECRET`, 32 characters or more). A new model tied to a shop, p
 ## A demo shop
 
 `php artisan db:seed --class=DemoShopSeeder` (local machines only; it refuses on production) opens Home Nest Demo at
-`/s/demo`: eight products with photos, colours, price breaks for 12 or more, and stock (one low, one sold out). It
+`/shop/demo`: eight products with photos, colours, price breaks for 12 or more, and stock (one low, one sold out). It
 goes through the same services as the dashboard. Its owner signs in as `demo-vendor@kheengz.com` with the seeded
 password. Run again, it changes nothing.
 
