@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\ShopDeliveryArea;
 use App\Payments\Data\CallbackResult;
+use App\Rules\PhoneNumber;
 use App\Services\BuyerPhone;
 use App\Services\Checkout;
 use App\Services\OrderFulfilment;
@@ -109,9 +110,23 @@ class BuyerOrderController extends Controller
         return response()->json(['data' => $this->checkout->quote($validated['lines'], $validated['delivery_area_id'] ?? null, $validated['shops'] ?? [])]);
     }
 
+    /**
+     * Place an order (D47): with no account and no code, a name and a phone are enough; a buyer who confirmed their
+     * phone (D40) sends their token instead and the phone is theirs. The device keeps its `checkout_id`: sent back as
+     * X-Order-Key it follows, pays and cancels this order, and no other.
+     */
     public function place(Request $request): JsonResponse
     {
-        $buyer = $this->buyer($request);
+        $buyer = $this->phones->buyerFrom($request->header(BuyerRateLimits::BUYER_TOKEN_HEADER));
+        $confirmed = $buyer !== null;
+        if ($buyer === null) {
+            $phone = $request->validate(
+                ['phone' => ['required', 'string', 'max:20', new PhoneNumber]],
+                ['phone.required' => 'Enter your phone number: the rider calls it and the order number comes by SMS.'],
+            )['phone'];
+            $international = Phone::international((string) $phone) ?? (string) $phone;
+            $buyer = Buyer::query()->firstOrCreate(['phone' => $international], ['name' => trim((string) $request->input('name')) ?: 'Buyer']);
+        }
         $validated = $request->validate([
             ...$this->cartRules(),
             'checkout_id' => ['required', 'ulid'],
@@ -129,7 +144,7 @@ class BuyerOrderController extends Controller
             'pay_phone' => ['nullable', 'string', 'max:20'],
         ]);
 
-        ['order' => $order, 'created' => $created] = $this->checkout->place($buyer, $validated, VisitorOrigin::from($request));
+        ['order' => $order, 'created' => $created] = $this->checkout->place($buyer, $validated, VisitorOrigin::from($request), $confirmed);
 
         // The order stands whatever the gateway says; a refused prompt is shown on the order page to try again.
         $paymentError = null;
@@ -147,8 +162,7 @@ class BuyerOrderController extends Controller
     /** Pay what is still awaiting payment: a first try that was refused, a declined prompt, or another number. */
     public function pay(Request $request, string $number): JsonResponse
     {
-        $buyer = $this->buyer($request);
-        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $order = $this->orderFor($request, $number);
         $validated = $request->validate([
             'gateway' => ['nullable', Rule::enum(Gateway::class)],
             'pay_phone' => ['nullable', 'string', 'max:20'],
@@ -168,8 +182,7 @@ class BuyerOrderController extends Controller
      */
     public function sandbox(Request $request, string $number, Payment $payment): JsonResponse
     {
-        $buyer = $this->buyer($request);
-        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $order = $this->orderFor($request, $number);
         abort_unless($payment->is_sandbox && $payment->order_id === $order->id, 404);
         $outcome = $request->validate(['outcome' => ['required', Rule::in(['approve', 'decline'])]])['outcome'];
 
@@ -218,8 +231,7 @@ class BuyerOrderController extends Controller
 
     public function show(Request $request, string $number): OrderResource
     {
-        $buyer = $this->buyer($request);
-        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $order = $this->orderFor($request, $number);
 
         return new OrderResource($this->loadForBuyer($order));
     }
@@ -240,8 +252,7 @@ class BuyerOrderController extends Controller
     /** The buyer cancels one shop's part while the shop has not confirmed it. */
     public function cancel(Request $request, string $number, int $sequence): OrderResource
     {
-        $buyer = $this->buyer($request);
-        $order = Order::query()->where('number', $number)->where('buyer_id', $buyer->id)->firstOrFail();
+        $order = $this->orderFor($request, $number);
         $part = $order->shopOrders()->where('sequence', $sequence)->firstOrFail();
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null;
 
@@ -263,6 +274,24 @@ class BuyerOrderController extends Controller
             'shops.*.fulfilment' => ['nullable', Rule::enum(Fulfilment::class)],
             'shops.*.payment_method' => ['nullable', Rule::enum(PaymentMethod::class)->only(PaymentMethod::marketplace())],
         ];
+    }
+
+    /**
+     * One of the buyer's orders: by their token (D40, every order of their phone), or by the key the device kept when
+     * it placed this one without a code (D47). Neither: 401, as the website and the app ask for a code then.
+     */
+    private function orderFor(Request $request, string $number): Order
+    {
+        $buyer = $this->phones->buyerFrom($request->header(BuyerRateLimits::BUYER_TOKEN_HEADER));
+        $key = trim((string) $request->header(BuyerRateLimits::ORDER_KEY_HEADER));
+        abort_if($buyer === null && $key === '', 401, 'Confirm your phone number to go on.');
+
+        // The token's own order, else the one this key opens (a device may hold a token for another phone).
+        return Order::query()->where('number', $number)
+            ->where(fn (Builder $q) => $q
+                ->when($buyer !== null, fn (Builder $w) => $w->orWhere('buyer_id', $buyer?->id))
+                ->when($key !== '', fn (Builder $w) => $w->orWhere('checkout_id', $key)))
+            ->firstOrFail();
     }
 
     private function buyer(Request $request): Buyer

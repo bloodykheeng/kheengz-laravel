@@ -152,12 +152,13 @@ it('places a checkout once, however many times it is sent', function () {
     $this->withHeader('X-Buyer-Token', buyerToken('256701111111'))->postJson('/api/v1/public/orders', $body)->assertJsonValidationErrors('checkout_id');
 });
 
-it('refuses to place without a confirmed phone, an address, or stock', function () {
+it('refuses to place without a phone, an address, or stock', function () {
     ['shop' => $shop, 'location' => $location, 'fx' => $fx] = openShop();
     $variant = stockedProduct($shop, $location, $fx, onHand: '1');
     ['area' => $area] = servedArea($shop);
 
-    $this->postJson('/api/v1/public/orders', orderBody([['variant_id' => $variant->id, 'quantity' => 1]], $area->id))->assertUnauthorized();
+    // No code is needed (D47), but a phone is: the rider calls it.
+    $this->postJson('/api/v1/public/orders', orderBody([['variant_id' => $variant->id, 'quantity' => 1]], $area->id))->assertJsonValidationErrors('phone');
 
     $this->withHeader('X-Buyer-Token', buyerToken())->postJson('/api/v1/public/orders', orderBody([['variant_id' => $variant->id, 'quantity' => 1]], $area->id, ['street' => '']))
         ->assertJsonValidationErrors('street');

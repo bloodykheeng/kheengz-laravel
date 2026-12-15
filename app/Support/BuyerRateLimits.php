@@ -30,6 +30,12 @@ final class BuyerRateLimits
     /** Where a buyer's browser sends the token it got for confirming its phone (App\Services\BuyerPhone). */
     public const BUYER_TOKEN_HEADER = 'X-Buyer-Token';
 
+    /**
+     * Where a device sends the key to one order it placed without a code (D47): the `checkout_id` it made before
+     * placing, never shown anywhere else. It opens that order only: following it, paying it, cancelling it.
+     */
+    public const ORDER_KEY_HEADER = 'X-Order-Key';
+
     /** Per minute. A crowded network sharing one address is still far below these. */
     public const READS_PER_IP = 6000;
 

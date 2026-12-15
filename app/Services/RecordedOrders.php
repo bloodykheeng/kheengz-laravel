@@ -102,11 +102,15 @@ final class RecordedOrders
                     'payment_method' => $method,
                     'status' => $status,
                     'placed_at' => $at,
-                    'paid_at' => $method === PaymentMethod::OnDelivery ? null : $at,
                     'delivery_fee' => $deliveryFee,
                     'items_total' => $itemsTotal,
                     'total' => $itemsTotal + $deliveryFee,
                 ]);
+                // Paid there and then (cash or Mobile Money to the shop). Set on its own: paid_at is not mass assignable,
+                // since only a payment may set it otherwise, and passed in create() it was silently dropped.
+                if ($method !== PaymentMethod::OnDelivery) {
+                    $shopOrder->forceFill(['paid_at' => $at])->save();
+                }
                 foreach ($lines as $line) {
                     $item = $shopOrder->items()->create($line['item']);
                     $this->stock->hold($line['variant'], $location, $line['item']['quantity'], 'shop_order', $shopOrder->id);

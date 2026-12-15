@@ -35,6 +35,12 @@ progress, Closed), never stored. A part's reference is the number and its place:
    for 90 days. The browser keeps it and sends it in `X-Buyer-Token`. A token stops working when it expires or
    the buyer's phone no longer matches. `GET public/buyer` returns the name, email and saved addresses.
 
+**No code to buy (D47).** `POST public/orders` without a token takes `phone` (required) and places the order for that
+number; the code is needed only for `GET public/orders` (every order of a phone) and to fill checkout from saved
+details. The device keeps the order's `checkout_id` and sends it as `X-Order-Key`: it opens that order only
+(`show`, `pay`, `cancel`, the sandbox). An order placed without a code never changes the buyer's saved name, email or
+places (`Checkout::place(..., confirmed: false)`).
+
 ## Checkout (`App\Services\Checkout`)
 
 The cart lives in the browser (D33): variant ids and quantities only. Everything else is worked out again on

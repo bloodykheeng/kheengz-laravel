@@ -112,11 +112,13 @@ class Checkout
      *
      * @param  array{checkout_id: string, name: string, email?: string|null, delivery_area_id?: string|null, street?: string|null, directions?: string|null, latitude?: float|null, longitude?: float|null, note?: string|null, lines: list<CartLine>, shops?: array<string, ShopChoice>, gateway?: string|null}  $data
      * @param  array{ip?: string|null, device?: string|null, platform?: string|null, browser?: string|null, source?: string|null, referrer?: string|null}  $origin
+     * @param  bool  $confirmed  whether the buyer proved the phone (D40): only then are their saved name, email and
+     *                           places updated; an order placed without a code (D47) changes nothing but itself
      * @return array{order: Order, created: bool}
      */
-    public function place(Buyer $buyer, array $data, array $origin = []): array
+    public function place(Buyer $buyer, array $data, array $origin = [], bool $confirmed = true): array
     {
-        return Cache::lock('checkout:'.$data['checkout_id'], 30)->block(10, function () use ($buyer, $data, $origin) {
+        return Cache::lock('checkout:'.$data['checkout_id'], 30)->block(10, function () use ($buyer, $data, $origin, $confirmed) {
             $placed = Order::query()->where('checkout_id', $data['checkout_id'])->first();
             if ($placed !== null) {
                 if ($placed->buyer_id !== $buyer->id) {
@@ -126,7 +128,7 @@ class Checkout
                 return ['order' => $placed, 'created' => false];
             }
 
-            return ['order' => $this->write($buyer, $data, $origin), 'created' => true];
+            return ['order' => $this->write($buyer, $data, $origin, $confirmed), 'created' => true];
         });
     }
 
@@ -134,13 +136,13 @@ class Checkout
      * @param  array<string, mixed>  $data
      * @param  array<string, string|null>  $origin
      */
-    private function write(Buyer $buyer, array $data, array $origin): Order
+    private function write(Buyer $buyer, array $data, array $origin, bool $confirmed = true): Order
     {
         $quote = $this->quote($data['lines'], $data['delivery_area_id'] ?? null, $data['shops'] ?? []);
         $this->assertPlaceable($quote, $data);
 
         try {
-            $order = DB::transaction(function () use ($buyer, $data, $origin, $quote) {
+            $order = DB::transaction(function () use ($buyer, $data, $origin, $quote, $confirmed) {
                 $order = Order::query()->create([
                     'number' => SerialCounter::take(Order::query(), 'number', Order::NUMBER_PREFIX.SerialCounter::monthStem(), 3),
                     'checkout_id' => $data['checkout_id'],
@@ -196,8 +198,10 @@ class Checkout
                     $shopOrder->changes()->create(['from_status' => null, 'to_status' => $status, 'actor' => OrderActor::Buyer, 'moved_at' => now()]);
                 }
 
-                $buyer->forceFill(['name' => trim($data['name']), 'email' => $order->buyer_email ?? $buyer->email, 'last_seen_at' => now()])->save();
-                if ($quote['area'] !== null) {
+                if ($confirmed) {
+                    $buyer->forceFill(['name' => trim($data['name']), 'email' => $order->buyer_email ?? $buyer->email, 'last_seen_at' => now()])->save();
+                }
+                if ($confirmed && $quote['area'] !== null) {
                     $address = $buyer->addresses()->firstOrNew(['delivery_area_id' => $quote['area']['id'], 'street' => $order->street]);
                     $address->fill(['directions' => $order->directions, 'latitude' => $order->latitude, 'longitude' => $order->longitude, 'last_used_at' => now()])->save();
                 }

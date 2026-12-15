@@ -25,6 +25,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->guardAgainstLazyLoading();
+        // A field passed to create() or fill() that is not fillable throws in development and tests instead of being
+        // dropped without a word: a walk-in's paid time was lost that way (docs/lessons.md, 15 Dec 2026).
+        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
         $this->shareBrandingWithEmails();
         // Per person, not per IP: buyers on one mobile network share a few addresses (docs/rate-limits.md).
         BuyerRateLimits::register();

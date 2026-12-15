@@ -49,7 +49,9 @@ it('records a walk-in as handed over and paid, sells the stock, and takes no com
         ->assertJsonPath('data.status', 'Collected')
         ->assertJsonPath('data.channel', 'Walk-in')
         ->assertJsonPath('data.buyer.name', 'Walk-in buyer')
-        ->assertJsonPath('data.total', 9000);
+        ->assertJsonPath('data.total', 9000)
+        // Paid there and then (it was silently dropped before, found recording a sale on the website, 15 Dec 2026).
+        ->assertJsonPath('data.paid_at', fn (?string $at) => $at !== null);
     expect(levelOf($variant->id))->toBe(['8.000', '0.000']);
 
     // Sent again (the phone never heard the answer): the same sale, not a second one.
@@ -75,7 +77,8 @@ it('records a phone order as confirmed, tells the buyer, and owes the commission
         ->assertCreated()
         ->assertJsonPath('data.status', 'Confirmed')
         ->assertJsonPath('data.total', 18000)
-        ->assertJsonPath('data.buyer.phone', '256772123456');
+        ->assertJsonPath('data.buyer.phone', '256772123456')
+        ->assertJsonPath('data.paid_at', null);
     expect(levelOf($variant->id))->toBe(['10.000', '3.000']);
     Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job) => $job->phone === '256772123456' && str_contains($job->message, 'recorded your order'));
 
@@ -156,4 +159,23 @@ it('takes a stock change made on the phone once, at the phone\'s time, and the p
         ->assertJsonPath('data.0.variants.0.on_hand', '15')
         ->assertJsonPath('data.0.variants.0.levels.0.location_id', $location->id)
         ->assertJsonPath('data.0.locations.0.id', $location->id);
+});
+
+it('lists what the shop can sell for a sale recorded on the website: products on sale, searched, with stock', function () {
+    ['shop' => $shop, 'variant' => $variant] = recordingShop();
+    $variant->product->update(['name' => 'Round Basin']);
+    $hidden = stockedProduct($shop, $shop->locations()->firstOrFail(), ['basins' => $variant->product->category, 'piece' => $variant->unit], name: 'Hidden Bucket');
+    $hidden->product->update(['status' => 'Hidden']);
+
+    $this->getJson("/api/v1/shops/{$shop->id}/sale-products")->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.name', 'Round Basin')
+        ->assertJsonPath('data.0.variants.0.price', 5000)
+        ->assertJsonPath('data.0.variants.0.free', '10');
+    $this->getJson("/api/v1/shops/{$shop->id}/sale-products?search=basin")->assertJsonCount(1, 'data');
+    $this->getJson("/api/v1/shops/{$shop->id}/sale-products?search=bucket")->assertJsonCount(0, 'data');
+
+    // Only the shop's own people.
+    $this->actingAs(User::factory()->create(['status' => 'Active']), 'sanctum');
+    $this->getJson("/api/v1/shops/{$shop->id}/sale-products")->assertForbidden();
 });
