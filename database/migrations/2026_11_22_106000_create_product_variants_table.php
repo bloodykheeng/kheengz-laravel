@@ -16,8 +16,8 @@ return new class extends Migration
         Schema::create('product_variants', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('product_id');
-            $table->string('sku', 60)->nullable();                 // the shop's own code; unique within the shop
-            $table->string('barcode', 60)->nullable();             // as printed: EAN-13, UPC
+            $table->string('sku')->nullable();                 // the shop's own code; unique within the shop
+            $table->string('barcode')->nullable();             // as printed: EAN-13, UPC
             $table->ulid('unit_id');
             $table->unsignedInteger('price');                      // per unit
             $table->unsignedInteger('compare_at_price')->nullable(); // the was-price, above price

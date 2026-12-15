@@ -40,11 +40,12 @@ final class SyncKinds
                 'with' => ['order.latestPayment', 'refundedBy', 'shop', 'location', 'items', 'changes.user'],
                 'resource' => ShopOrderResource::class,
             ],
-            // The shops' products, to record a sale offline (D49): names, variants, units, prices, free stock as a hint.
+            // The shops' products, to record a sale offline (D49) and to manage them offline (plan step 3): names,
+            // variants, units, prices, stock, photos, and what the product form edits.
             'products' => [
                 'allowed' => fn (User $user) => Shop::query()->runBy($user)->exists(),
                 'query' => fn (User $user) => Product::query()->whereIn('products.shop_id', Shop::query()->runBy($user)->select('id')),
-                'with' => ['shop:id,name', 'shop.locations:id,shop_id,name,is_default', 'photos', 'variants.unit', 'variants.priceBreaks', 'variants.stockLevels', 'variants.optionValues.option'],
+                'with' => ['shop:id,name', 'shop.locations:id,shop_id,name,is_default', 'category:id,name', 'sections:id', 'attributeValues', 'options.values', 'photos', 'variants.unit', 'variants.priceBreaks', 'variants.stockLevels', 'variants.optionValues.option'],
                 'resource' => SaleProductResource::class,
             ],
         ];

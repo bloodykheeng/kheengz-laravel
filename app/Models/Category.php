@@ -32,8 +32,11 @@ class Category extends Model implements HasSnapshotSchema
     /** @use HasFactory<CategoryFactory> */
     use HasFactory, HasSortOrder, HasUlids, RefreshesStorefront;
 
-    /** Household > Kitchen > Basins > Round basins at most: deeper trees only make buyers dig. */
-    public const MAX_DEPTH = 4;
+    /** How deep the tree may go: config/catalogue.php (D53), never fixed in code. */
+    public static function maxDepth(): int
+    {
+        return max(1, (int) config('catalogue.max_category_depth', 10));
+    }
 
     protected $fillable = [
         'parent_id',
@@ -95,7 +98,7 @@ class Category extends Model implements HasSnapshotSchema
         $ids = [$this->id];
         $parentId = $this->parent_id;
 
-        while ($parentId !== null && count($ids) <= self::MAX_DEPTH) {
+        while ($parentId !== null && count($ids) <= self::maxDepth()) {
             array_unshift($ids, $parentId);
             $parentId = self::query()->whereKey($parentId)->value('parent_id');
         }

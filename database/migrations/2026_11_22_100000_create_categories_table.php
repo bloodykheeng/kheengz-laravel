@@ -16,10 +16,10 @@ return new class extends Migration
         Schema::create('categories', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('parent_id')->nullable();
-            $table->string('name', 80);
+            $table->string('name');
             // For marketplace links: /c/basins. Unique across the tree, so a link never needs the path.
-            $table->string('slug', 100)->unique();
-            $table->string('icon', 40)->nullable();                // a PrimeIcons name: pi-box
+            $table->string('slug')->unique();
+            $table->string('icon')->nullable();                // a PrimeIcons name: pi-box
             // Its place among its siblings, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
             $table->unsignedInteger('sort_order')->default(0);
             // Off: vendors can no longer choose it; products already in it keep it until moved.

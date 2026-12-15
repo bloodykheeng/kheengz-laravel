@@ -17,17 +17,17 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->ulid('vendor_id');
 
-            $table->string('method', 20)->comment('Mobile Money, Bank (App\\Enums\\PayoutMethod)');
-            $table->string('network', 10)->nullable()->comment('MTN, Airtel (App\\Enums\\MobileNetwork)');
-            $table->string('bank_code', 20)->nullable();           // MarzPay's code (EQU), Bank only
-            $table->string('bank_name', 120)->nullable();          // as MarzPay names it, Bank only
+            $table->string('method')->comment('Mobile Money, Bank (App\\Enums\\PayoutMethod)');
+            $table->string('network')->nullable()->comment('MTN, Airtel (App\\Enums\\MobileNetwork)');
+            $table->string('bank_code')->nullable();           // MarzPay's code (EQU), Bank only
+            $table->string('bank_name')->nullable();          // as MarzPay names it, Bank only
             // The Mobile Money number (digits with 256) or the bank account number.
-            $table->string('account_number', 40);
+            $table->string('account_number');
             // The name the vendor says is on the account, and the name the bank returned (Bank only).
-            $table->string('account_name', 160);
-            $table->string('checked_name', 160)->nullable();
+            $table->string('account_name');
+            $table->string('checked_name')->nullable();
 
-            $table->string('status', 20)->index()->comment('Verified, Awaiting review, Rejected (App\\Enums\\PayoutDestinationStatus)');
+            $table->string('status')->index()->comment('Verified, Awaiting review, Rejected (App\\Enums\\PayoutDestinationStatus)');
             // Why it waits or was refused, shown to the vendor and the Admin.
             $table->string('status_reason', 500)->nullable();
             $table->timestamp('reviewed_at')->nullable();

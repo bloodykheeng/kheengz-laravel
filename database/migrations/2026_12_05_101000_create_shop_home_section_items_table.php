@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('shop_home_section_items', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('shop_home_section_id');
-            $table->string('question', 200);
+            $table->string('question');
             $table->text('answer');
             $table->unsignedSmallInteger('position')->default(0);
             $table->timestamps();

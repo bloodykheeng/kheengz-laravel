@@ -15,6 +15,12 @@ class ShopSectionResource extends JsonResource
         return [
             'id' => $this->id,
             'shop_id' => $this->shop_id,
+            // The section it sits in, and where it is ("Audio › Earphones"), D53.
+            'parent_id' => $this->parent_id,
+            'path' => $this->resource->getAttribute('path_text') ?? $this->resource->path(),
+            'depth' => $depth = $this->resource->getAttribute('depth_value') ?? count($this->resource->lineage()),
+            // Whether a section may go inside it: the limit lives in config/catalogue.php, not in screens.
+            'can_hold_more' => $depth < ShopSection::maxDepth(),
             'name' => $this->name,
             'slug' => $this->slug,
             'photo_url' => $this->photoUrl(),

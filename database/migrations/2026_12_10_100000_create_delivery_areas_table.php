@@ -18,8 +18,8 @@ return new class extends Migration
         Schema::create('delivery_areas', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('parent_id')->nullable();                 // null: a country; else the place it is in
-            $table->string('name', 80);
-            $table->string('level', 40);                           // this place's level, as its country names it: "District", "Parish"
+            $table->string('name');
+            $table->string('level');                           // this place's level, as its country names it: "District", "Parish"
             $table->decimal('latitude', 10, 7)->nullable();        // an optional pin (D42), for the map
             $table->decimal('longitude', 10, 7)->nullable();
             $table->boolean('is_active')->default(true);           // off: it and everything under it leave checkout

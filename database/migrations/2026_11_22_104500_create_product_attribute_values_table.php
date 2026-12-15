@@ -18,7 +18,7 @@ return new class extends Migration
             $table->ulid('product_attribute_id');
             $table->ulid('product_attribute_option_id')->nullable(); // List
             $table->decimal('value_number', 12, 3)->nullable();     // Number, in the attribute's unit
-            $table->string('value_text', 120)->nullable();          // Text
+            $table->string('value_text')->nullable();          // Text
             $table->timestamps();
 
             $table->unique(['product_id', 'product_attribute_id']);

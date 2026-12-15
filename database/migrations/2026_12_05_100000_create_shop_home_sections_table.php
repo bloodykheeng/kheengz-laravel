@@ -16,14 +16,14 @@ return new class extends Migration
         Schema::create('shop_home_sections', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('shop_id');
-            $table->string('kind', 30)->comment('Hero, Shop sections, Products, Promo banner, Our story, Visit us, WhatsApp, Questions (App\\Enums\\HomeSectionKind)');
+            $table->string('kind')->comment('Hero, Shop sections, Products, Promo banner, Our story, Visit us, WhatsApp, Questions (App\\Enums\\HomeSectionKind)');
 
             // What it says and shows (each kind uses the fields it needs).
-            $table->string('title', 80)->nullable();
+            $table->string('title')->nullable();
             $table->text('body')->nullable();
             $table->string('image_path')->nullable();               // public disk, WebP
             // A Products row: which products. A Promo banner: the shop section it opens.
-            $table->string('product_source', 20)->nullable()->comment('Newest, Section, Chosen (App\\Enums\\HomeProductSource)');
+            $table->string('product_source')->nullable()->comment('Newest, Section, Chosen (App\\Enums\\HomeProductSource)');
             $table->ulid('shop_section_id')->nullable();
             $table->timestamp('ends_at')->nullable();               // a promo's countdown end (UTC)
 

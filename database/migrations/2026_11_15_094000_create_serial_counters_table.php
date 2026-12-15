@@ -24,9 +24,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('serial_counters', function (Blueprint $table) {
-            $table->string('table_name', 64)->comment('The table whose records carry these numbers');
-            $table->string('column_name', 64)->comment('The column that holds the number');
-            $table->string('stem', 50)->comment('The fixed part before the counter, e.g. TX112026');
+            $table->string('table_name')->comment('The table whose records carry these numbers');
+            $table->string('column_name')->comment('The column that holds the number');
+            $table->string('stem')->comment('The fixed part before the counter, e.g. TX112026');
             $table->unsignedBigInteger('last_value')->comment('The last counter handed out; the next number uses last_value + 1');
 
             $table->timestamps();

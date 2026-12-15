@@ -16,22 +16,22 @@ return new class extends Migration
         Schema::create('payments', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->uuid('reference')->unique();                   // ours, sent to the gateway (MarzPay wants a UUID)
-            $table->string('purpose', 20)->comment('Order, Debt (App\\Enums\\PaymentPurpose)');
+            $table->string('purpose')->comment('Order, Debt (App\\Enums\\PaymentPurpose)');
             $table->ulid('order_id')->nullable();                  // purpose Order: its parts paid online
             $table->ulid('shop_id')->nullable();                   // purpose Debt: the shop paying what it owes
 
-            $table->string('gateway', 20)->comment('MarzPay, OlyCash (App\\Enums\\Gateway)');
+            $table->string('gateway')->comment('MarzPay, OlyCash (App\\Enums\\Gateway)');
             $table->boolean('is_sandbox')->default(false);         // no money moved (PAYMENT_DRIVER=sandbox)
-            $table->string('method', 30)->comment('Mobile Money, Card (App\\Enums\\PaymentMethod)');
-            $table->string('phone', 20)->nullable();               // the number prompted, digits with 256
+            $table->string('method')->comment('Mobile Money, Card (App\\Enums\\PaymentMethod)');
+            $table->string('phone')->nullable();               // the number prompted, digits with 256
 
             $table->unsignedBigInteger('amount');
             $table->unsignedBigInteger('gateway_fee')->default(0); // the gateway's charge, or the published rate
-            $table->string('status', 20)->default('Pending')->comment('Pending, Successful, Failed (App\\Enums\\PaymentStatus)');
+            $table->string('status')->default('Pending')->comment('Pending, Successful, Failed (App\\Enums\\PaymentStatus)');
 
-            $table->string('provider_reference', 100)->nullable();
-            $table->string('provider_code', 100)->nullable();
-            $table->string('failure_reason', 250)->nullable();
+            $table->string('provider_reference')->nullable();
+            $table->string('provider_code')->nullable();
+            $table->string('failure_reason')->nullable();
             $table->char('callback_token', 48);                    // in OlyCash's callback URL, which is unsigned
             $table->string('redirect_url', 500)->nullable();       // card: the gateway's card page
             $table->json('request_payload')->nullable();           // what was sent, secrets removed, for support
@@ -41,7 +41,7 @@ return new class extends Migration
             $table->boolean('is_duplicate')->default(false);
             $table->timestamp('paid_at')->nullable();
             $table->timestamp('refunded_at')->nullable();
-            $table->string('refund_reference', 80)->nullable();
+            $table->string('refund_reference')->nullable();
             $table->ulid('refunded_by')->nullable();
             $table->timestamps();
 

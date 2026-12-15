@@ -18,16 +18,16 @@ return new class extends Migration
 
             $table->string('name')->index();
             // The shop's address name: `homenest` → homenest.kheengz.com (D26). Never reused while it exists.
-            $table->string('slug', 40)->unique();
-            $table->string('shop_type', 40)->comment('Household & home, Electronics & phones, Groceries & fresh produce, Fashion & beauty, Hardware & building, General (App\\Enums\\ShopType)');
+            $table->string('slug')->unique();
+            $table->string('shop_type')->comment('Household & home, Electronics & phones, Groceries & fresh produce, Fashion & beauty, Hardware & building, General (App\\Enums\\ShopType)');
             $table->string('description', 1000)->nullable();
-            $table->string('phone', 20);                           // digits with 256; on the shop page
+            $table->string('phone');                           // digits with 256; on the shop page
             $table->string('email')->nullable();
             // When the business began, not when it joined Kheengz (D42): the first moment of that business day, in
             // UTC, through the Moment cast. Optional; shown to buyers as "In business since 2019".
             $table->dateTime('in_business_since')->nullable();
 
-            $table->string('status', 30)->default('Draft')->index()->comment('Draft, Pending review, Changes requested, Active, Rejected, Suspended, Closed (App\\Enums\\ShopStatus)');
+            $table->string('status')->default('Draft')->index()->comment('Draft, Pending review, Changes requested, Active, Rejected, Suspended, Closed (App\\Enums\\ShopStatus)');
             $table->string('status_reason', 500)->nullable();      // the Admin's latest reason, shown to the vendor
             $table->timestamp('approved_at')->nullable();
             $table->ulid('approved_by')->nullable();
@@ -42,9 +42,9 @@ return new class extends Migration
             $table->string('banner_path')->nullable();             // public disk, WebP, wide
             $table->char('brand_primary', 7)->nullable();          // #0E5E45: buttons, links, prices
             $table->char('brand_accent', 7)->nullable();           // #D9A21B: badges, highlights
-            $table->string('font_pair', 20)->nullable()->comment('Modern, Classic, Friendly, Bold (App\\Enums\\FontPair)');
-            $table->string('corner_style', 20)->nullable()->comment('Rounded, Soft, Square (App\\Enums\\CornerStyle)');
-            $table->string('tagline', 120)->nullable();            // one line under the name
+            $table->string('font_pair')->nullable()->comment('Modern, Classic, Friendly, Bold (App\\Enums\\FontPair)');
+            $table->string('corner_style')->nullable()->comment('Rounded, Soft, Square (App\\Enums\\CornerStyle)');
+            $table->string('tagline')->nullable();            // one line under the name
 
             // Buyers may collect from the shop's location instead of a delivery (D7, D40); its delivery areas are
             // in shop_delivery_areas.

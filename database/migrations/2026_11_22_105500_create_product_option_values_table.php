@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('product_option_values', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('product_option_id');
-            $table->string('value', 60);
+            $table->string('value');
             $table->ulid('product_attribute_option_id')->nullable(); // the filter choice it counts as (Red)
             $table->unsignedSmallInteger('position')->default(0);
             $table->timestamps();

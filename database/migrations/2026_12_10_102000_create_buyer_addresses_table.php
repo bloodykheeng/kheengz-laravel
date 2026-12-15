@@ -13,7 +13,7 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->ulid('buyer_id');
             $table->ulid('delivery_area_id');
-            $table->string('street', 160);                         // street, building or landmark
+            $table->string('street');                         // street, building or landmark
             $table->string('directions', 300)->nullable();         // "Blue gate opposite Shell"
             $table->decimal('latitude', 10, 7)->nullable();
             $table->decimal('longitude', 10, 7)->nullable();

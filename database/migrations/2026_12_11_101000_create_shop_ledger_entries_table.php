@@ -17,7 +17,7 @@ return new class extends Migration
         Schema::create('shop_ledger_entries', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('shop_id');
-            $table->string('kind', 30)->comment('App\\Enums\\LedgerKind');
+            $table->string('kind')->comment('App\\Enums\\LedgerKind');
             $table->bigInteger('amount');                          // UGX, signed
 
             // What it came from.

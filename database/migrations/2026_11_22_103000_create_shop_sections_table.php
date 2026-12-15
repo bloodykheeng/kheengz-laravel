@@ -15,8 +15,10 @@ return new class extends Migration
         Schema::create('shop_sections', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('shop_id');
-            $table->string('name', 60);
-            $table->string('slug', 80);                            // homenest.kheengz.com/s/back-to-school
+            // The section it sits in (D53): Audio › Earphones, as deep as config/catalogue.php allows; null at the top.
+            $table->ulid('parent_id')->nullable();
+            $table->string('name');
+            $table->string('slug');                            // homenest.kheengz.com/s/back-to-school
             $table->string('photo_path')->nullable();              // public disk, WebP
             // Its place in the shop's menu, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
             $table->unsignedInteger('sort_order')->default(0);
@@ -27,10 +29,13 @@ return new class extends Migration
             $table->ulid('updated_by')->nullable();
 
             $table->unique(['shop_id', 'slug']);
-            $table->unique(['shop_id', 'name']);
-            $table->index(['shop_id', 'sort_order']);
+            // A name once among its siblings ("Clothing" under Women and under Men); the API checks the top level,
+            // where a null parent never collides in a unique index.
+            $table->unique(['shop_id', 'parent_id', 'name']);
+            $table->index(['shop_id', 'parent_id', 'sort_order']);
 
             $table->foreign('shop_id')->references('id')->on('shops')->onDelete('restrict');
+            $table->foreign('parent_id')->references('id')->on('shop_sections')->onDelete('restrict');
 
             $table->foreign('created_by')->references('id')->on('users')->onDelete('restrict');
             $table->foreign('updated_by')->references('id')->on('users')->onDelete('restrict');

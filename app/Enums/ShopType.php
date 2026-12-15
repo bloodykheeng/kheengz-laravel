@@ -36,6 +36,25 @@ enum ShopType: string
     }
 
     /**
+     * The top categories this kind of shop sells in, offered first when it picks a product's category (D52): a
+     * supermarket sees Groceries and Household before Phones. Names from the categories table; the Admin keeps that
+     * tree, so a name missing there is skipped. General lists none: every category is equally likely.
+     *
+     * @return list<string>
+     */
+    public function categoryRoots(): array
+    {
+        return match ($this) {
+            self::HouseholdAndHome => ['Household & kitchen', 'Babies & kids'],
+            self::HardwareAndBuilding => ['Hardware & building'],
+            self::GroceriesAndFreshProduce => ['Groceries & fresh food', 'Household & kitchen'],
+            self::FashionAndBeauty => ['Fashion & beauty'],
+            self::ElectronicsAndPhones => ['Electronics & phones'],
+            self::General => [],
+        };
+    }
+
+    /**
      * The colours a shop of this type starts with, until its vendor picks their own (plan-shop-identity §2,
      * design-direction: Royal, Cobalt Market, Busuuti, and the hardware and grocery palettes).
      *

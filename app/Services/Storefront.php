@@ -202,11 +202,33 @@ class Storefront
     public function shop(Shop $shop, bool $preview = false): array
     {
         $shop->load(['locations', 'homeSections' => fn ($q) => $q->where('is_active', true)->with(['items', 'shopSection'])]);
-        $counts = $this->ofShop($shop, $preview)
+        // Which sections each product on sale is in; a section counts what is in the sections inside it too (D53).
+        $placed = $this->ofShop($shop, $preview)
             ->join('product_shop_section as pss', 'pss.product_id', '=', 'products.id')
-            ->groupBy('pss.shop_section_id')->selectRaw('pss.shop_section_id, count(*) as n')->pluck('n', 'pss.shop_section_id');
-        $sections = $shop->sections()->where('is_active', true)->get()
-            ->map(fn (ShopSection $s) => ['name' => $s->name, 'slug' => $s->slug, 'photo_url' => $s->photoUrl(), 'products_count' => (int) ($counts[$s->id] ?? 0)])
+            ->get(['pss.shop_section_id as section_id', 'products.id as product_id'])
+            ->groupBy('section_id')->map(fn ($rows) => $rows->pluck('product_id')->all());
+        $branches = ShopSection::branchesOf($shop->id);
+        $active = $shop->sections()->where('is_active', true)->get()->keyBy('id');
+        // A section shows only when it and every section above it are on.
+        $shown = $active->filter(function (ShopSection $s) use ($active) {
+            for ($parentId = $s->parent_id, $hops = 0; $parentId !== null && $hops <= ShopSection::maxDepth(); $hops++) {
+                if (! isset($active[$parentId])) {
+                    return false;
+                }
+                $parentId = $active[$parentId]->parent_id;
+            }
+
+            return true;
+        });
+        $sections = $shown
+            ->map(fn (ShopSection $s) => [
+                'name' => $s->name,
+                'slug' => $s->slug,
+                'parent_slug' => $s->parent_id !== null ? ($shown[$s->parent_id]->slug ?? null) : null,
+                'photo_url' => $s->photoUrl(),
+                'products_count' => collect($branches[$s->id] ?? [$s->id])->filter(fn (string $id) => isset($shown[$id]))
+                    ->flatMap(fn (string $id) => $placed[$id] ?? [])->unique()->count(),
+            ])
             ->values();
 
         return [
@@ -253,7 +275,7 @@ class Storefront
     {
         $query = $this->withCardFields($this->ofShop($shop, $preview));
         match ($h->product_source) {
-            HomeProductSource::Section => $query->whereHas('sections', fn ($q) => $q->whereKey($h->shop_section_id))->orderByDesc('products.published_at')->orderByDesc('products.id'),
+            HomeProductSource::Section => $query->whereHas('sections', fn ($q) => $q->whereIn('shop_sections.id', ShopSection::branchesOf($shop->id)[(string) $h->shop_section_id] ?? [$h->shop_section_id]))->orderByDesc('products.published_at')->orderByDesc('products.id'),
             HomeProductSource::Chosen => $query->join('shop_home_section_product as hsp', fn ($j) => $j->on('hsp.product_id', '=', 'products.id')->where('hsp.shop_home_section_id', $h->id))->orderBy('hsp.position')->orderBy('products.id'),
             default => $query->orderByDesc('products.published_at')->orderByDesc('products.id'),
         };

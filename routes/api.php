@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OtpPasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\PayoutDestinationController;
+use App\Http\Controllers\Api\V1\PhoneCatalogueController;
 use App\Http\Controllers\Api\V1\PlatformSettingsController;
 use App\Http\Controllers\Api\V1\ProductAttributeController;
 use App\Http\Controllers\Api\V1\ProductController;
@@ -321,6 +322,8 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::get('{kind}/ids', [SyncController::class, 'ids'])->name('ids');
             Route::get('{kind}', [SyncController::class, 'pull'])->name('pull');
         });
+        // The product form's lists, kept on the phone (plan-mobile-app.md step 3).
+        Route::get('app/catalogue', [PhoneCatalogueController::class, 'show'])->name('app.catalogue');
 
         Route::get('vendors/{vendor}/riders', [RiderController::class, 'index'])->middleware('can:view,vendor')->name('riders.index');
         Route::post('vendors/{vendor}/riders', [RiderController::class, 'store'])->middleware('can:manageRiders,vendor')->name('riders.store');

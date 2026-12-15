@@ -19,21 +19,21 @@ return new class extends Migration
             $table->ulid('shop_id');
             $table->ulid('payout_destination_id')->nullable();
 
-            $table->string('gateway', 20)->comment('MarzPay, OlyCash (App\\Enums\\Gateway)');
+            $table->string('gateway')->comment('MarzPay, OlyCash (App\\Enums\\Gateway)');
             $table->boolean('is_sandbox')->default(false);
-            $table->string('method', 20)->comment('Mobile Money, Bank (App\\Enums\\PayoutMethod)');
-            $table->string('network', 10)->nullable();
-            $table->string('bank_name', 120)->nullable();
-            $table->string('bank_code', 20)->nullable();
-            $table->string('account_number', 40);
-            $table->string('account_name', 160);
+            $table->string('method')->comment('Mobile Money, Bank (App\\Enums\\PayoutMethod)');
+            $table->string('network')->nullable();
+            $table->string('bank_name')->nullable();
+            $table->string('bank_code')->nullable();
+            $table->string('account_number');
+            $table->string('account_name');
 
             $table->unsignedBigInteger('amount');                  // what reaches the shop
             $table->unsignedBigInteger('fee');                     // the payout fee, from the shop's share (D22)
-            $table->string('status', 20)->default('Queued')->comment('Queued, Sent, Paid, Failed (App\\Enums\\PayoutStatus)');
+            $table->string('status')->default('Queued')->comment('Queued, Sent, Paid, Failed (App\\Enums\\PayoutStatus)');
             $table->unsignedTinyInteger('attempts')->default(0);
-            $table->string('provider_reference', 100)->nullable();
-            $table->string('failure_reason', 250)->nullable();
+            $table->string('provider_reference')->nullable();
+            $table->string('failure_reason')->nullable();
             $table->json('callback_payload')->nullable();
 
             $table->timestamp('sent_at')->nullable();

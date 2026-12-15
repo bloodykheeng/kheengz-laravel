@@ -14,8 +14,8 @@ return new class extends Migration
     {
         Schema::create('buyers', function (Blueprint $table) {
             $table->ulid('id')->primary();
-            $table->string('phone', 20)->unique();                 // digits with the country code
-            $table->string('name', 120)->nullable();
+            $table->string('phone')->unique();                 // digits with the country code
+            $table->string('name')->nullable();
             $table->string('email')->nullable();
             $table->timestamp('phone_confirmed_at')->nullable();
             $table->timestamp('last_seen_at')->nullable();

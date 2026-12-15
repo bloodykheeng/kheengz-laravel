@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('product_attribute_options', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('product_attribute_id');
-            $table->string('value', 60);
+            $table->string('value');
             $table->unsignedSmallInteger('position')->default(0);
             $table->timestamps();
 

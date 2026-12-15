@@ -26,7 +26,9 @@ class CategoryResource extends JsonResource
             'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             // Worked out for a page at a time by TreeLineage; one at a time otherwise.
-            'depth' => $this->getAttribute('tree_depth') ?? $this->depth(),
+            'depth' => $depth = $this->getAttribute('tree_depth') ?? $this->depth(),
+            // Whether a category may go inside it: the depth limit lives in config/catalogue.php (D53), not in screens.
+            'can_hold_more' => $depth < Category::maxDepth(),
             'path' => $this->getAttribute('tree_path') ?? $this->path(),
             // The categories above it, top first ([{id, name}]): breadcrumbs. Only where TreeLineage ran.
             'ancestors' => $this->when($this->getAttribute('tree_ancestors') !== null, fn () => $this->getAttribute('tree_ancestors')),

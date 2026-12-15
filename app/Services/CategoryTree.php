@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The rules of the category tree (D32), shared by the category screen and by answering a vendor's
- * request: a name once among its siblings, never inside itself, at most Category::MAX_DEPTH deep,
+ * request: a name once among its siblings, never inside itself, at most Category::maxDepth() deep,
  * and an address name unique across the tree. docs/catalogue.md.
  */
 class CategoryTree
@@ -58,8 +58,8 @@ class CategoryTree
             throw ValidationException::withMessages(['parent_id' => ['A category cannot go inside itself or one of its own.']]);
         }
         $height = $category ? $this->subtreeHeight($category) : 1;
-        if ($parent->depth() + $height > Category::MAX_DEPTH) {
-            throw ValidationException::withMessages(['parent_id' => ['That would make the tree deeper than '.Category::MAX_DEPTH.' levels. Choose a higher place.']]);
+        if ($parent->depth() + $height > Category::maxDepth()) {
+            throw ValidationException::withMessages(['parent_id' => ['That would make the tree deeper than '.Category::maxDepth().' levels. Choose a higher place.']]);
         }
     }
 
@@ -83,7 +83,7 @@ class CategoryTree
     {
         $height = 1;
         $level = collect([$category->id]);
-        while (($level = Category::query()->whereIn('parent_id', $level)->pluck('id'))->isNotEmpty() && $height <= Category::MAX_DEPTH) {
+        while (($level = Category::query()->whereIn('parent_id', $level)->pluck('id'))->isNotEmpty() && $height <= Category::maxDepth()) {
             $height++;
         }
 

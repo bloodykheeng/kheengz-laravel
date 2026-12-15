@@ -33,8 +33,9 @@ class ProductCatalogue
 {
     /**
      * @param  array<string, mixed>  $data  validated by ProductController::rules()
+     * @param  string|null  $newId  a new product's id when the phone app made it (sent once however often it is sent)
      */
-    public function save(Shop $shop, ?Product $product, array $data, User $by): Product
+    public function save(Shop $shop, ?Product $product, array $data, User $by, ?string $newId = null): Product
     {
         $category = Category::query()->findOrFail($data['category_id']);
         if (! $category->is_active && $product?->category_id !== $category->id) {
@@ -46,8 +47,13 @@ class ProductCatalogue
         $this->checkVariants($shop, $product, $data, $units);
         $attributeValues = $this->checkAttributes($data['attributes'] ?? [], $attributes);
 
-        return DB::transaction(function () use ($shop, $product, $data, $by, $attributes, $attributeValues) {
-            $product ??= new Product(['shop_id' => $shop->id, 'status' => ProductStatus::Draft, 'created_by' => $by->id]);
+        return DB::transaction(function () use ($shop, $product, $data, $by, $attributes, $attributeValues, $newId) {
+            if ($product === null) {
+                $product = new Product(['shop_id' => $shop->id, 'status' => ProductStatus::Draft, 'created_by' => $by->id]);
+                if ($newId !== null) {
+                    $product->setAttribute('id', $newId);
+                }
+            }
             $product->fill([
                 'category_id' => $data['category_id'],
                 'name' => $data['name'],

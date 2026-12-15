@@ -16,9 +16,9 @@ return new class extends Migration
         Schema::create('shop_order_status_changes', function (Blueprint $table) {
             $table->ulid('id')->primary();                         // made on the phone for a step sent from the app
             $table->ulid('shop_order_id');
-            $table->string('from_status', 30)->nullable();
-            $table->string('to_status', 30);
-            $table->string('actor', 20)->comment('Buyer, Shop, Kheengz, Automatic (App\\Enums\\OrderActor)');
+            $table->string('from_status')->nullable();
+            $table->string('to_status');
+            $table->string('actor')->comment('Buyer, Shop, Kheengz, Automatic (App\\Enums\\OrderActor)');
             $table->ulid('user_id')->nullable();                   // the shop's or Kheengz's person
             $table->string('reason', 300)->nullable();
 

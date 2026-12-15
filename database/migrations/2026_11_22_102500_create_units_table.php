@@ -14,8 +14,8 @@ return new class extends Migration
     {
         Schema::create('units', function (Blueprint $table) {
             $table->ulid('id')->primary();
-            $table->string('name', 30)->unique();                  // piece, kg
-            $table->string('plural', 30);                          // pieces, kg
+            $table->string('name')->unique();                  // piece, kg
+            $table->string('plural');                          // pieces, kg
             $table->boolean('allows_decimals')->default(false);    // 1.5 kg yes, 1.5 pieces no
             // Its place in lists and pickers, chosen with Up / Down (App\Models\Concerns\HasSortOrder).
             $table->unsignedInteger('sort_order')->default(0)->index();

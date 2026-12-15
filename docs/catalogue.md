@@ -25,7 +25,9 @@ Video and TikTok links (D20) come with step 7; stock per variant per location wi
 
 ## Categories (the Admin's, `manage catalogue`)
 
-- **One tree, at most four levels** (Household › Kitchen › Basins › Round basins). A name appears once
+- **One tree, as deep as `config/catalogue.php` allows** (`max_category_depth`, 10 by default, D53; Household ›
+  Kitchen › Basins › Round basins). Each category says whether another may go inside it (`can_hold_more`), so
+  screens never keep a number of their own. A name appears once
   among its siblings, ignoring case; the address name is unique across the whole tree (`accessories`, or
   `phones-accessories` when another branch has it). A category never moves inside itself.
 - **Read a level or a search at a time, paged** (`GET /categories`, D42): never the whole tree, which
@@ -34,7 +36,7 @@ Video and TikTok links (D20) come with step 7; stock per variant per location wi
   `ancestors` (top first, for the trail), loaded one level per query (`App\Support\TreeLineage`).
   `filter[active]=1` leaves out categories that are off and everything under them;
   `filter[can_hold]=<id>|new` keeps only the categories that one (with its branch) or a new one may sit
-  in, within the four levels and never inside itself. Pickers search it as you type (Next
+  in, within the depth allowed and never inside itself. Pickers search it as you type (Next
   `InfiniteSelect`); the Admin's page opens it level by level with `?in=`.
 - **Attributes flow down.** A category's products are described by its own attributes and its parents'
   (`Category::effectiveAttributes()`, in `GET /categories/{id}` as `effective_attributes`). Giving a
@@ -61,9 +63,18 @@ email. A request is answered once: a second answer gets a 422 on `status`.
 
 ## Shop sections
 
-Named and ordered by the vendor (Up / Down, `POST /shops/{id}/sections/{section}/move`), at most 30 per shop, a
-name once per shop ignoring case. A section's photo is kept at 480 px. Removing a section only takes its
-products out of it.
+Named by the vendor and **put inside each other** (D53: Audio › Earphones › Wireless, `parent_id`), as deep and as
+many as `config/catalogue.php` allows (`max_section_depth` 5, `max_sections_per_shop` 300 by default). A name appears
+once among the sections beside it, ignoring case ("Clothing" may sit under Women and under Men; the second gets its
+parent in its address, `men-clothing`). Up / Down (`POST /shops/{id}/sections/{section}/move`) moves a section among
+those beside it; moved to another parent it goes last there, with its own sections. `GET /shops/{id}/sections` lists
+them all in menu order, each followed by the ones inside it, with `path`, `depth` and `can_hold_more`.
+
+**A section holds what is in the sections inside it** (`ShopSection::branchesOf`): its storefront page, the dashboard's
+filter, a homepage row and the menu's count. The storefront menu shows the top sections; a section's page carries
+`trail` (the sections above it) and `children` (those inside it that are on). A section turned off hides the ones
+inside it. A section's photo is kept at 480 px. Removing a section only takes its products out of it; one with
+sections inside is refused until they are moved out or removed.
 
 ## Products
 

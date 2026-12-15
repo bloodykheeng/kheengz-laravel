@@ -27,7 +27,7 @@ return new class extends Migration
             // When a vendor who signed themselves up agreed to the Terms and the Privacy Policy.
             $table->timestamp('terms_accepted_at')->nullable();
             $table->string('photo_url')->nullable();
-            $table->string('photo_source', 20)->nullable()->comment('Upload, Link, External (App\\Enums\\PhotoSource)');
+            $table->string('photo_source')->nullable()->comment('Upload, Link, External (App\\Enums\\PhotoSource)');
             $table->string('photo_source_url', 2048)->nullable();  // the link a Link photo was copied from
             $table->string('timezone')->nullable()->default('Africa/Kampala');
             $table->rememberToken();

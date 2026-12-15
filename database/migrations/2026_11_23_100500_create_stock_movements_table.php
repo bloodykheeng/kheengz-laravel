@@ -18,14 +18,14 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->ulid('product_variant_id');
             $table->ulid('location_id');
-            $table->string('reason', 30)->comment('Received, Counted, Damaged, Returned, Moved out, Moved in, Held, Released, Sold online (App\\Enums\\StockMovementReason)');
+            $table->string('reason')->comment('Received, Counted, Damaged, Returned, Moved out, Moved in, Held, Released, Sold online (App\\Enums\\StockMovementReason)');
             $table->decimal('on_hand_change', 12, 3)->default(0); // + in, - out
             $table->decimal('reserved_change', 12, 3)->default(0);
             $table->decimal('on_hand_after', 12, 3);
             $table->decimal('reserved_after', 12, 3);
             $table->string('note', 255)->nullable();
             // What it came from: the order or counter sale (steps 5 and 7), the other side of a move.
-            $table->string('source_type', 40)->nullable();
+            $table->string('source_type')->nullable();
             $table->ulid('source_id')->nullable();
             $table->timestamp('created_at')->useCurrent();
             $table->ulid('created_by')->nullable();              // null: the system (an order, a timeout)

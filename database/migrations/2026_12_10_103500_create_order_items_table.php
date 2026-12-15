@@ -14,10 +14,10 @@ return new class extends Migration
             $table->ulid('shop_order_id');
             $table->ulid('product_id');
             $table->ulid('product_variant_id');
-            $table->string('product_name', 150);
-            $table->string('variant_label', 200)->nullable();      // "Red / 20 L"
-            $table->string('unit_name', 40);                       // piece
-            $table->string('unit_plural', 40);                     // pieces
+            $table->string('product_name');
+            $table->string('variant_label')->nullable();      // "Red / 20 L"
+            $table->string('unit_name');                       // piece
+            $table->string('unit_plural');                     // pieces
             $table->decimal('quantity', 12, 3);
             $table->unsignedInteger('unit_price');                 // after any price break
             $table->unsignedInteger('regular_unit_price');         // the variant's price, to show a break's saving

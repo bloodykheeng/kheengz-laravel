@@ -19,19 +19,19 @@ return new class extends Migration
             $table->unsignedSmallInteger('sequence');              // 1, 2...: KZ12260042-1
             $table->ulid('shop_id');
             $table->ulid('location_id');                           // ships from, holds the stock
-            $table->string('fulfilment', 20)->comment('Delivery, Collect (App\\Enums\\Fulfilment)');
-            $table->string('payment_method', 30)->comment('App\\Enums\\PaymentMethod');
-            $table->string('status', 30)->comment('App\\Enums\\ShopOrderStatus');
+            $table->string('fulfilment')->comment('Delivery, Collect (App\\Enums\\Fulfilment)');
+            $table->string('payment_method')->comment('App\\Enums\\PaymentMethod');
+            $table->string('status')->comment('App\\Enums\\ShopOrderStatus');
 
             $table->unsignedInteger('delivery_fee');
-            $table->string('usual_time', 40)->nullable();          // the shop's promise when it was ordered
+            $table->string('usual_time')->nullable();          // the shop's promise when it was ordered
             $table->unsignedBigInteger('items_total');
             $table->unsignedBigInteger('total');
 
             // Who took it out (D7): saved riders are reused; the name and number are kept as they were.
             $table->ulid('rider_id')->nullable();
-            $table->string('rider_name', 80)->nullable();
-            $table->string('rider_phone', 20)->nullable();
+            $table->string('rider_name')->nullable();
+            $table->string('rider_phone')->nullable();
 
             // When the shop was told: at ordering for pay on delivery, when the payment landed for a part paid online
             // (D41). Its 24 hours to confirm count from here. Null while it awaits payment.
@@ -43,7 +43,7 @@ return new class extends Migration
             $table->timestamp('paid_at')->nullable();
             $table->unsignedBigInteger('refund_due')->default(0);
             $table->timestamp('refunded_at')->nullable();
-            $table->string('refund_reference', 80)->nullable();
+            $table->string('refund_reference')->nullable();
             $table->ulid('refunded_by')->nullable();
             $table->timestamps();
 

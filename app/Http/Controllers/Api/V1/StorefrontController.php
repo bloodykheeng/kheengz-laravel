@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductAttribute;
 use App\Models\Shop;
+use App\Models\ShopSection;
 use App\Services\Storefront;
 use App\Support\Like;
 use Dedoc\Scramble\Attributes\Group;
@@ -94,11 +95,19 @@ class StorefrontController extends Controller
             : null;
 
         $products = $this->storefront->ofShop($shop)
-            ->when($section, fn (Builder $q) => $q->whereHas('sections', fn (Builder $s) => $s->whereKey($section?->id)))
+            // With what is in the sections inside it (D53).
+            ->when($section, fn (Builder $q) => $q->whereHas('sections', fn (Builder $s) => $s->whereIn('shop_sections.id', $section?->branchIds() ?? [])))
             ->when($query['q'] !== '', fn (Builder $q) => Like::contains($q, 'products.name', $query['q']));
 
         return response()->json([
-            'section' => $section ? ['name' => $section->name, 'slug' => $section->slug, 'photo_url' => $section->photoUrl()] : null,
+            'section' => $section ? [
+                'name' => $section->name,
+                'slug' => $section->slug,
+                'photo_url' => $section->photoUrl(),
+                // The sections above it, top first, and the ones inside it that are on (D53): the page's trail and chips.
+                'trail' => collect($section->lineage())->slice(0, -1)->map(fn (ShopSection $s) => ['name' => $s->name, 'slug' => $s->slug])->values(),
+                'children' => $section->children()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()->map(fn (ShopSection $s) => ['name' => $s->name, 'slug' => $s->slug])->values(),
+            ] : null,
             ...$this->storefront->page($products, $query['sort'], $query['page']),
         ]);
     }

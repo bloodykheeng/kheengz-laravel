@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('address');
             $table->string('area')->index();                       // Ntinda, Kikuubo, Wandegeya
-            $table->string('phone', 20)->nullable();
+            $table->string('phone')->nullable();
             $table->string('opening_hours')->nullable();           // as the shop writes it: "Mon to Sat, 8am to 7pm"
             $table->boolean('is_default')->default(false);
             $table->timestamps();

@@ -16,10 +16,10 @@ return new class extends Migration
         Schema::create('delivery_area_requests', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('shop_id');
-            $table->string('name', 80);                            // what they asked for
+            $table->string('name');                            // what they asked for
             $table->ulid('parent_id');                             // the place they say it is in
             $table->string('note', 500)->nullable();               // how buyers know it, a landmark
-            $table->string('status', 20)->default('Pending')->index()->comment('Pending, Added, Declined (App\\Enums\\DeliveryAreaRequestStatus)');
+            $table->string('status')->default('Pending')->index()->comment('Pending, Added, Declined (App\\Enums\\DeliveryAreaRequestStatus)');
             $table->ulid('delivery_area_id')->nullable();          // the place that answers it
             $table->string('answer', 500)->nullable();             // the Admin's words to the shop
             $table->dateTime('decided_at')->nullable();

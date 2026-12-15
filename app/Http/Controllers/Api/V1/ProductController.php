@@ -8,6 +8,7 @@ use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
+use App\Models\ShopSection;
 use App\Models\StockLevel;
 use App\Notifications\ProductBlocked;
 use App\Services\ProductCatalogue;
@@ -43,7 +44,8 @@ class ProductController extends Controller
             ->allowedFilters(
                 AllowedFilter::exact('status'),
                 AllowedFilter::exact('category_id'),
-                AllowedFilter::callback('section_id', fn (Builder $q, $value) => $q->whereHas('sections', fn ($s) => $s->whereKey($value))),
+                // A section with sections inside it lists what is in them too (D53).
+                AllowedFilter::callback('section_id', fn (Builder $q, $value) => $q->whereHas('sections', fn ($s) => $s->whereIn('shop_sections.id', ShopSection::branchesOf($shop->id)[(string) $value] ?? [(string) $value]))),
                 AllowedFilter::callback('search', fn (Builder $q, $value) => $q->where(fn (Builder $w) => Like::contains($w, 'products.name', (string) $value)
                     ->orWhereHas('variants', fn ($v) => Like::contains($v, 'sku', (string) $value)->orWhere('barcode', $value)))),
             )
@@ -70,10 +72,21 @@ class ProductController extends Controller
         return new ProductResource($this->loadWhole($product));
     }
 
+    /**
+     * A new product, a draft. The phone app sends the id it made (a ULID), so a product made offline and sent twice
+     * (the answer lost on a bad network) is saved once: the second time answers "Already saved." (docs/phone-app.md).
+     */
     public function store(Request $request, Shop $shop): JsonResponse
     {
+        $phoneId = $request->validate(['id' => ['sometimes', 'nullable', 'string', 'ulid']])['id'] ?? null;
+        if ($phoneId !== null && ($existing = Product::query()->find($phoneId)) !== null) {
+            abort_unless($existing->shop_id === $shop->id, 409, 'That id belongs to another product.');
+
+            return response()->json(['message' => 'Already saved.', 'data' => new ProductResource($this->loadWhole($existing))]);
+        }
+
         $validated = $request->validate($this->rules($shop), $this->messages());
-        $product = $this->catalogue->save($shop, null, $validated, $request->user());
+        $product = $this->catalogue->save($shop, null, $validated, $request->user(), $phoneId);
 
         $this->logActivity('product_created', "Product {$product->name} added to {$shop->name}.", ['snapshot' => $this->buildModelSnapshot($product)], $product);
 

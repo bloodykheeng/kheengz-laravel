@@ -103,6 +103,24 @@ Tests: `tests/Feature/Orders/RecordedOrdersTest.php`.
 Tests: `tests/Feature/Orders/RecordedOrdersTest.php` ("a stock change made on the phone once"),
 `tests/Feature/Catalogue/ProductPhotoTest.php` ("a photo sent from the phone once").
 
+## Products made and changed on the phone (D51)
+
+- **New** (`POST shops/{shop}/products`, the website's endpoint): optional `id`, the product's ULID made on the phone
+  (`ProductCatalogue::save(..., $newId)`). A repeat answers 200 "Already saved." with the product; an id of another
+  shop's product is a 409. **Changes** (`PUT products/{product}`) are sent whole; kinds made on the phone carry no id
+  and are matched by their option values, so an edit made offline before the product arrived lands on the same kinds.
+  Put on sale, hide, delete a draft, remove a photo and the photo order use the website's endpoints, sent in order.
+- **The form's lists** (`GET app/catalogue`, `PhoneCatalogueController`, for people who run a shop, else 403): the
+  active categories with their path ("Household › Kitchen › Basins") and their own details (`id`, `is_required`; the
+  phone adds the parents' as `Category::effectiveAttributes` does), every detail with its choices, the active units,
+  and the person's shops with their active sections and places. Small (hundreds of rows) and sent whole, since the
+  phone cannot ask for a tree level offline; the phone downloads it again every 6 hours and when the form opens.
+- **What the phone gets for each product** also carries what the form edits: `category` (`id`, `name`),
+  `description`, `collect_only`, `blocked_reason`, `published_at`, `section_ids`, `attributes`, `options`, and per kind
+  `option_values`, `sku`, `barcode`, `unit_id`, `compare_at_price`, `weight_grams`, `is_active`.
+
+Tests: `tests/Feature/Catalogue/PhoneProductsTest.php`.
+
 ## What the phone keeps
 
 Open orders and the last 90 days of the rest (`SyncKinds::KEEP_DAYS`); `sync/shop_orders/ids` lists the same window,

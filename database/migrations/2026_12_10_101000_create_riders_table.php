@@ -15,9 +15,9 @@ return new class extends Migration
         Schema::create('riders', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->ulid('vendor_id');
-            $table->string('name', 80);
-            $table->string('phone', 20);                           // digits with 256
-            $table->string('plate', 20)->nullable();               // UEK 123A
+            $table->string('name');
+            $table->string('phone');                           // digits with 256
+            $table->string('plate')->nullable();               // UEK 123A
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->ulid('created_by')->nullable();

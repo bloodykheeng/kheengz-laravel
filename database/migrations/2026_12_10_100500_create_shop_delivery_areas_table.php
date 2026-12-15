@@ -19,7 +19,7 @@ return new class extends Migration
             $table->ulid('delivery_area_id');
             $table->boolean('delivers')->default(true);            // false: not delivered here, though a place above is
             $table->unsignedInteger('fee')->nullable();            // whole shillings; 0 = free; null when not delivered
-            $table->string('usual_time', 40)->nullable();          // as the shop says it: "Same day", "1 to 2 days"
+            $table->string('usual_time')->nullable();          // as the shop says it: "Same day", "1 to 2 days"
             $table->boolean('allows_pay_on_delivery')->default(true);
             $table->unsignedInteger('pay_on_delivery_up_to')->nullable(); // the largest shop order paid on delivery; null = any
             $table->timestamps();

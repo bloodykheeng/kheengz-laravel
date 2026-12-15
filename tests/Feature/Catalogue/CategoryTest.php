@@ -36,6 +36,7 @@ it('builds the tree and reads it a level at a time, paged, with paths and breadc
 });
 
 it('searches every level by name, pages long levels, and offers pickers only what fits', function () {
+    config(['catalogue.max_category_depth' => 4]);
     actingAsAdmin();
     $household = Category::factory()->create(['name' => 'Household']);
     $kitchen = Category::factory()->under($household)->create(['name' => 'Kitchen']);
@@ -69,7 +70,8 @@ it('keeps names unique among siblings only, and slugs unique across the tree', f
         ->assertCreated()->assertJsonPath('data.slug', 'phones-accessories');
 });
 
-it('never puts a category inside itself, and stops at four levels', function () {
+it('never puts a category inside itself, and stops at the depth set in config/catalogue.php', function () {
+    config(['catalogue.max_category_depth' => 4]);
     actingAsAdmin();
     $a = Category::factory()->create();
     $b = Category::factory()->under($a)->create();
@@ -83,6 +85,10 @@ it('never puts a category inside itself, and stops at four levels', function () 
     $top = Category::factory()->create();
     $this->putJson("/api/v1/categories/{$b->id}", ['parent_id' => Category::factory()->under($top)->create()->id])
         ->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+
+    // Raised, the same tree takes a fifth level: nothing else is fixed to the number.
+    config(['catalogue.max_category_depth' => 6]);
+    $this->postJson('/api/v1/categories', ['name' => 'Fifth', 'parent_id' => $d->id])->assertCreated()->assertJsonPath('data.depth', 5);
 });
 
 it('deletes only an empty, unused category; others are turned off', function () {

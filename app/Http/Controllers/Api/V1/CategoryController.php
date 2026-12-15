@@ -56,14 +56,14 @@ class CategoryController extends Controller
         }
         if ($request->boolean('filter.active')) {
             $off = Category::query()->where('is_active', false)->pluck('id')->map(fn ($id) => (string) $id)->all();
-            $query->whereNotIn('id', [...$off, ...TreeLineage::descendantIds(Category::class, $off, Category::MAX_DEPTH)]);
+            $query->whereNotIn('id', [...$off, ...TreeLineage::descendantIds(Category::class, $off, Category::maxDepth())]);
         }
         if ($request->filled('filter.can_hold')) {
             $this->onlyThoseThatCanHold($query, (string) $request->input('filter.can_hold'));
         }
 
         $page = $query->orderBy('id')->paginate(PerPage::from($request))->appends($request->query());
-        TreeLineage::apply($page->getCollection(), Category::class, Category::MAX_DEPTH);
+        TreeLineage::apply($page->getCollection(), Category::class, Category::maxDepth());
 
         return CategoryResource::collection($page);
     }
@@ -73,7 +73,7 @@ class CategoryController extends Controller
     {
         $category->load('productAttributes.options')->loadCount(['products', 'children']);
         $category->setRelation('effectiveAttributes', $category->effectiveAttributes());
-        TreeLineage::apply([$category], Category::class, Category::MAX_DEPTH);
+        TreeLineage::apply([$category], Category::class, Category::maxDepth());
 
         return new CategoryResource($category);
     }
@@ -184,7 +184,7 @@ class CategoryController extends Controller
     /**
      * Narrows a picker to the categories `$moving` may go inside: `new` (a category not made yet) fits under
      * anything above the deepest level; an existing one never under itself or its own branch, and only where its
-     * branch still ends within Category::MAX_DEPTH.
+     * branch still ends within Category::maxDepth().
      *
      * @param  Builder<Category>  $query
      */
@@ -205,7 +205,7 @@ class CategoryController extends Controller
         // The ids at each depth, top first, one query a level: a parent may sit at most MAX_DEPTH - height deep.
         $allowed = [];
         $level = Category::query()->whereNull('parent_id')->pluck('id')->map(fn ($id) => (string) $id)->all();
-        for ($depth = 1; $depth <= Category::MAX_DEPTH - $height && $level !== []; $depth++) {
+        for ($depth = 1; $depth <= Category::maxDepth() - $height && $level !== []; $depth++) {
             $allowed = [...$allowed, ...$level];
             $level = Category::query()->whereIn('parent_id', $level)->pluck('id')->map(fn ($id) => (string) $id)->all();
         }
