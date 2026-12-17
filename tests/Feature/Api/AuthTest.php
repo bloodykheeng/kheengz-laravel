@@ -85,6 +85,32 @@ it('asks an unconfirmed email for its code, and the code works once', function (
     $this->postJson('/api/v1/auth/login', ['email' => 'staff@example.com', 'password' => 'Kampala2026'])->assertOk();
 });
 
+/*
+ * The business calendar comes from the server's setting (BUSINESS_TIMEZONE), never a zone written in the web or the
+ * phone app: they read it from the sign-in, the confirmed email, the profile and the app's status check (MRDRS's
+ * note in coding-notes project-inbox/kheengz/done/, 16 Dec 2026).
+ */
+it('tells the web and the phone app the business zone at sign-in, in the profile and in the status check', function () {
+    config(['app.business_timezone' => 'Africa/Nairobi']);
+    User::factory()->create(['email' => 'fahim@example.com', 'password' => Hash::make('secret123'), 'status' => 'Active']);
+    $waiting = User::factory()->unverified()->create(['email' => 'staff@example.com', 'password' => Hash::make('secret123'), 'status' => 'Active']);
+
+    $token = $this->postJson('/api/v1/auth/login', ['email' => 'fahim@example.com', 'password' => 'secret123'])
+        ->assertOk()
+        ->assertJsonPath('business_timezone', 'Africa/Nairobi')
+        ->json('token');
+
+    $this->postJson('/api/v1/auth/login', ['email' => 'staff@example.com', 'password' => 'secret123'])->assertForbidden();
+    $this->postJson('/api/v1/auth/email/verify', ['email' => 'staff@example.com', 'code' => Cache::get("email-verification:{$waiting->id}")])
+        ->assertOk()
+        ->assertJsonPath('business_timezone', 'Africa/Nairobi');
+
+    $this->withToken($token)->getJson('/api/v1/auth/profile')->assertOk()
+        ->assertJsonPath('business_timezone', 'Africa/Nairobi');
+    $this->withToken($token)->getJson('/api/v1/auth/check-app-status')->assertOk()
+        ->assertJsonPath('business_timezone', 'Africa/Nairobi');
+});
+
 it('sends a new code on request without saying whether an account exists', function () {
     User::factory()->unverified()->create(['email' => 'waiting@example.com']);
 

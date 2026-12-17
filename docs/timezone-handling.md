@@ -26,3 +26,29 @@ document for the full reasoning; these are the rules as they apply in Kheengz (c
 - **Day buckets** (the 30-day charts) group by the business timezone: `BusinessDate::timezone()`, never a
   zone written in code.
 - **Tests** pin the clock as a UTC instant: `Carbon::setTestNow(Carbon::parse('…', 'Africa/Kampala')->utc())`.
+
+## The business zone, told to the web and the phone app (17 Dec 2026)
+
+`BUSINESS_TIMEZONE` (config `app.business_timezone`) is the one copy. `auth/login`, `auth/email/verify`,
+`auth/profile` and `auth/check-app-status` all carry `business_timezone`. The website sets its business clock from
+the profile before the dashboard renders (`kheengz-nextjs/lib/format.ts` `setBusinessTimezone`, called in
+`contexts/AuthContext.tsx`); the phone app keeps it in secure storage for offline starts and works out Home's today,
+week, month and year on it (`kheengz-mobile/src/lib/period.ts`, `src/ctx.tsx`). Neither writes a zone or an offset in
+its own code; a missing or unknown zone falls back to the device's own clock, never a fixed `+3`. Why: MRDRS's note of
+16 Dec 2026 (coding-notes `project-inbox/kheengz/done/`): both apps had `"Africa/Kampala"` written in, the phone a
+fixed UTC+3 fallback, and a shop in Kigali (UTC+2) would have needed a new app build. Held by `AuthTest` ("tells the
+web and the phone app the business zone"). The day shops run on different zones, the zone moves onto the vendor or
+shop and these answers send that one (D55); the apps need no change.
+
+## Day bounds
+
+A business day is `[startOfDayUtc, endOfDayUtc]`, the end being its last whole second (`23:59:59` Kampala, bound to
+MySQL as `20:59:59` UTC). That is exact because **every date and time column keeps whole seconds** (no
+`DATETIME(6)`; the `Moment` cast and Eloquent's timestamps write `Y-m-d H:i:s`), so `<= 23:59:59` and
+`< next day 00:00:00` select the same rows, and a write never passes a fraction that MySQL would round into the next
+day. The website's period picker sends its last moment the same inclusive way (`endOf("day")`). Held by
+`tests/Feature/BusinessDayBoundsTest.php`: a migration declaring fractional precision fails on both databases, a
+fractional column fails on MySQL (`information_schema`), and a moment written at 23:59:59.6 must stay in its day. If
+a column ever needs fractions, change the day bounds to half-open (`>= start` and `< the next day's start`) in the
+same change, everywhere `endOfDayUtc`, `rangeEndUtc` and `ReportScope::range()` are used, and the website's picker
+with them.

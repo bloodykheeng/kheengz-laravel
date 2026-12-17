@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\EmailVerification;
+use App\Support\BusinessDate;
 use App\Traits\RecordsUserLogins;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\Group;
@@ -53,6 +54,7 @@ class EmailVerificationController extends Controller
             'token' => $token,
             'token_type' => 'Bearer',
             'user' => new UserResource($user->load('roles')),
+            'business_timezone' => BusinessDate::timezone(),
         ]);
     }
 

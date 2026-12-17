@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Rules\PhoneNumber;
+use App\Support\BusinessDate;
 use App\Support\ImageFromLink;
 use App\Traits\HandlePhotoTrait;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -53,7 +54,8 @@ class AuthCheckController extends Controller
             'message' => "Welcome back, {$user->name}",
             'user' => new UserResource($user),
             'permissions' => $user->getAllPermissions()->pluck('name'),
-
+            // What "a day" means to the business, read by the web and the app instead of a zone written in their code.
+            'business_timezone' => BusinessDate::timezone(),
         ]);
     }
 
@@ -212,6 +214,7 @@ class AuthCheckController extends Controller
             'authenticated' => true,
             'message' => "Token valid. Welcome back, {$user->name}.",
             'user_id' => $user->id,
+            'business_timezone' => BusinessDate::timezone(),
         ]);
     }
 

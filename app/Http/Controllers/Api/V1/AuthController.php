@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\EmailVerification;
+use App\Support\BusinessDate;
 use App\Traits\LoggableTrait;
 use App\Traits\RecordsUserLogins;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -95,6 +96,9 @@ class AuthController extends Controller
             'token' => $token,
             'token_type' => 'Bearer',
             'user' => new UserResource($user),
+            // What "a day" means to the business (today, this week, this month): the server's setting, read by the
+            // web and the phone app instead of a zone written in their code (docs/timezone-handling.md).
+            'business_timezone' => BusinessDate::timezone(),
         ]);
     }
 
